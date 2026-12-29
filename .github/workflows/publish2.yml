@@ -1,0 +1,56 @@
+name: build-redox-desktop
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  img:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    container:
+      image: redoxos/redox-base-x86_64
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: rustup
+        run: |
+          echo 'progress = bar:force:noscroll' > /etc/wgetrc
+          curl https://sh.rustup.rs -sSf | sh -s -- -y --default-toolchain stable --profile minimal
+      - name: route recipe sources to the GitHub mirrors
+        run: |
+          grep -rl 'gitlab.redox-os.org/redox-os/' recipes | xargs sed -i 's|https://gitlab.redox-os.org/redox-os/|https://github.com/redox-os/|g'
+          grep -rc 'github.com/redox-os/' recipes | grep -v ':0' | wc -l
+      - name: prebuilt cross toolchain
+        run: |
+          mkdir -p prefix/x86_64-unknown-redox
+          for f in clang-install gcc-install rust-install; do
+            url="https://github.com/mohamedelmouge/redox/releases/download/toolchain/$f.tar.gz"
+            echo "fetching $url"
+            curl -fL --retry 2 -o "prefix/x86_64-unknown-redox/$f.tar.gz" "$url" || {
+              echo "::error::missing toolchain tarball $f.tar.gz - upload clang-install.tar.gz, gcc-install.tar.gz and rust-install.tar.gz to the 'toolchain' release on this fork"; exit 1; }
+          done
+          ls -la prefix/x86_64-unknown-redox/
+      - name: make desktop
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          export PODMAN_BUILD=0 SKIP_CHECK_TOOLS=1 REPO_BINARY=0 FSTOOLS_NO_MOUNT=1 COOKBOOK_VERBOSE=false
+          make desktop IMG_TAG=ci
+      - name: list images
+        run: ls -la build/x86_64/desktop/ || ls -la build/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: redox-desktop
+          path: |
+            build/x86_64/desktop/harddrive.img
+            build/x86_64/desktop/redox-live.iso
+          if-no-files-found: warn
+      - name: publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag: ci-latest
+          name: ci build
+          files: |
+            build/x86_64/desktop/harddrive.img
+            build/x86_64/desktop/redox-live.iso
