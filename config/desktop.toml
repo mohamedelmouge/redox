@@ -24,3 +24,14 @@ pop-icon-theme = {}
 shared-mime-info = {}
 # orbterm from desktop-minimal should be ignored
 orbterm = "ignore"
+# Windows-style shell: taskbar, start menu, desktop icons
+redox-desktop-shell = {}
+
+# Start our shell as the session program instead of the orbutils launcher.
+# orbital spawns the login manager (orblogin), which spawns this program.
+[[files]]
+path = "/usr/lib/init.d/20_orbital"
+data = """
+requires_weak 10_net.target 20_audiod.service
+nowait VT=3 orbital orblogin redox-desktop-shell
+"""
