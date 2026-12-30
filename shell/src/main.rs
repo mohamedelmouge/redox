@@ -68,8 +68,21 @@ fn launch(path: &str) {
     let _ = std::process::Command::new(path).spawn();
 }
 
+/// If the shell cannot start or dies, the desktop must not be left empty: fall
+/// back to the launcher this image shipped before the shell existed.
+fn fallback() {
+    let _ = std::process::Command::new("/usr/bin/launcher").spawn();
+}
+
 fn main() {
-    let mut window = Window::new(0, 0, 0, 0, "shell").expect("open shell window");
+    let mut window = match Window::new(0, 0, 0, 0, "shell") {
+        Some(w) => w,
+        None => {
+            eprintln!("redox-desktop-shell: could not open a window, starting the launcher");
+            fallback();
+            return;
+        }
+    };
     window.set(to_color(theme::LIGHT.desktop_bg));
 
     let mut view = ShellView::new(
@@ -142,4 +155,8 @@ fn main() {
             }
         }
     }
+
+    // The loop only ends if the window server went away; do not leave the
+    // screen empty behind us.
+    fallback();
 }
