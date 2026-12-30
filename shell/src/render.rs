@@ -6,6 +6,7 @@ use crate::desktop::{self, DesktopState};
 use crate::startmenu::{self, MenuLayout};
 use crate::surface::Surface;
 use crate::taskbar::{self, TaskbarLayout};
+use crate::panel::Rect;
 use crate::theme::{self, Palette};
 
 pub struct ShellView {
@@ -48,7 +49,7 @@ impl ShellView {
                 s.rect(cell.x + 2, cell.y + 2, cell.w - 4, cell.h - 4, p.accent);
             }
             let ir = desktop::icon_rect(cell);
-            s.rect(ir.x, ir.y, ir.w, ir.h, p.surface);
+            crate::glyphs::draw(s, desktop::ICONS[i].icon, ir, &p);
             let lr = desktop::label_rect(cell);
             let col = if sel { p.on_accent } else { p.text };
             s.text(lr.x + 2, lr.y, 11, col, desktop::ICONS[i].label);
@@ -60,8 +61,9 @@ impl ShellView {
         s.rect(self.taskbar.start.x, self.taskbar.start.y, self.taskbar.start.w, self.taskbar.start.h, p.accent);
         s.text(self.taskbar.start.x + 8, self.taskbar.start.y + 7, 13, p.on_accent, "Start");
 
-        for r in &self.taskbar.pinned {
-            s.rect(r.x, r.y, r.w, r.h, p.surface_hover);
+        for (i, r) in self.taskbar.pinned.iter().enumerate() {
+            let kind = crate::glyphs::PINNED.get(i).copied().unwrap_or(0);
+            crate::glyphs::draw(s, kind, *r, &p);
         }
 
         for b in &self.taskbar.windows {
@@ -93,7 +95,8 @@ impl ShellView {
         s.rect(m.panel.x, m.panel.y, m.panel.w, 1, p.border);
         for (i, r) in m.rows.iter().enumerate() {
             s.rect(r.x, r.y, r.w, r.h, p.surface);
-            s.rect(r.x + 4, r.y + 6, 16, 16, p.accent);
+            let glyph = Rect::new(r.x + 4, r.y + 4, 16, 16);
+            crate::glyphs::draw(s, startmenu::APPS[i].icon, glyph, &p);
             s.text(r.x + 28, r.y + 8, 13, p.text, startmenu::APPS[i].label);
         }
         s.rect(m.power.x, m.power.y, m.power.w, m.power.h, p.surface_hover);
