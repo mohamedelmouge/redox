@@ -11,4 +11,4 @@ path = "src/lib.rs"
 
 [dependencies]
 orbclient = "0.3"
-orbfont = "0.2"
+orbfont = "0.4"
