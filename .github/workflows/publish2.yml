@@ -18,6 +18,17 @@ jobs:
         run: |
           echo 'progress = bar:force:noscroll' > /etc/wgetrc
           curl https://sh.rustup.rs -sSf | sh -s -- -y --default-toolchain stable --profile minimal
+      - name: install host build tools
+        run: |
+          # gettext's source script runs autoreconf/autopoint; the container image
+          # ships neither, and a missing tool there aborts the cook with no output.
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq || true
+          apt-get install -y -qq autoconf automake libtool gettext pkg-config m4 || true
+          for t in autoconf automake libtoolize autoreconf pkg-config; do
+            printf '%s -> ' "$t"; command -v "$t" || echo MISSING
+          done
+
       - name: install just
         run: |
           # cosmic-icons installs with a justfile; the container image has no just.

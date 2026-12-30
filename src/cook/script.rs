@@ -7,13 +7,16 @@ pub(crate) static SHARED_PRESCRIPT: &str = r#"
 # a PATH directory that comes first, and point the crate's target variable at the
 # host binary as well. cookbook already exports PKG_CONFIG_LIBDIR and
 # PKG_CONFIG_SYSROOT_DIR for the target sysroot, so the flags stay cross-correct.
-_pkgconf_shim="${COOKBOOK_BUILD}/pkgconfig-shim"
-mkdir -p "${_pkgconf_shim}" "${COOKBOOK_SYSROOT}/bin"
-for _d in "${_pkgconf_shim}" "${COOKBOOK_SYSROOT}/bin"; do
-    printf '#!/bin/sh\nexec pkg-config "$@"\n' > "${_d}/x86_64-unknown-redox-pkg-config"
-    chmod 755 "${_d}/x86_64-unknown-redox-pkg-config"
-done
-export PATH="${_pkgconf_shim}:${PATH}"
+if [ -n "${COOKBOOK_BUILD}" ] && [ -n "${COOKBOOK_SYSROOT}" ]; then
+    _pkgconf_shim="${COOKBOOK_BUILD}/pkgconfig-shim"
+    if mkdir -p "${_pkgconf_shim}" "${COOKBOOK_SYSROOT}/bin" 2>/dev/null; then
+        for _d in "${_pkgconf_shim}" "${COOKBOOK_SYSROOT}/bin"; do
+            printf '#!/bin/sh\nexec pkg-config "$@"\n' > "${_d}/x86_64-unknown-redox-pkg-config" 2>/dev/null || true
+            chmod 755 "${_d}/x86_64-unknown-redox-pkg-config" 2>/dev/null || true
+        done
+        export PATH="${_pkgconf_shim}:${PATH}"
+    fi
+fi
 export PKG_CONFIG=pkg-config
 export PKG_CONFIG_x86_64_unknown_redox=pkg-config
 [ -z "${COOKBOOK_VERBOSE}" ] || echo "DEBUG: pkg-config -> $(command -v pkg-config || echo MISSING); shim -> ${_pkgconf_shim}" >&2
