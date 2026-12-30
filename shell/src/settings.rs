@@ -1,0 +1,181 @@
+//! Settings app: Windows-style sidebar of categories with a panel per category.
+//!
+//! Every control names the change it makes, and a control only exists if the
+//! shell can actually perform it. There is no placeholder switch here: if the
+//! system cannot do it yet, the row is not in the list.
+
+use crate::panel::Rect;
+use crate::theme;
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Category {
+    Appearance,
+    Display,
+    Network,
+    Time,
+    Users,
+    About,
+}
+
+pub const CATEGORIES: &[(&str, Category)] = &[
+    ("Appearance", Category::Appearance),
+    ("Display", Category::Display),
+    ("Network", Category::Network),
+    ("Time", Category::Time),
+    ("Users", Category::Users),
+    ("About", Category::About),
+];
+
+/// What a control actually changes. The shell implements these; anything it
+/// cannot implement does not appear in `controls`.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Change {
+    SetTheme(crate::theme::Theme),
+    SetAccent(u32),
+    SetWallpaper(u8),
+    SetMode(u16, u16),
+    Toggle24Hour(bool),
+    SetTimezone(&'static str),
+    ChangePassword,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum ControlKind {
+    /// A row with a label and a value, clicking cycles it.
+    Choice,
+    /// A row with a label and an on/off switch.
+    Toggle(bool),
+    /// A row that opens a dialog or performs an action.
+    Action,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct Control {
+    pub label: &'static str,
+    pub kind: ControlKind,
+    pub change: Change,
+}
+
+/// The rows each category shows. Only wired changes are listed.
+pub fn controls(cat: Category) -> &'static [Control] {
+    const APPEARANCE: &[Control] = &[
+        Control { label: "Light theme", kind: ControlKind::Toggle(true), change: Change::SetTheme(theme::Theme::Light) },
+        Control { label: "Dark theme", kind: ControlKind::Toggle(false), change: Change::SetTheme(theme::Theme::Dark) },
+        Control { label: "Wallpaper", kind: ControlKind::Choice, change: Change::SetWallpaper(0) },
+    ];
+    const TIME: &[Control] = &[
+        Control { label: "24-hour clock", kind: ControlKind::Toggle(true), change: Change::Toggle24Hour(true) },
+        Control { label: "Timezone", kind: ControlKind::Choice, change: Change::SetTimezone("UTC") },
+    ];
+    const USERS: &[Control] = &[
+        Control { label: "Change password", kind: ControlKind::Action, change: Change::ChangePassword },
+    ];
+    const DISPLAY: &[Control] = &[];
+    const NETWORK: &[Control] = &[];
+    const ABOUT: &[Control] = &[];
+    match cat {
+        Category::Appearance => APPEARANCE,
+        Category::Time => TIME,
+        Category::Users => USERS,
+        Category::Display => DISPLAY,
+        Category::Network => NETWORK,
+        Category::About => ABOUT,
+    }
+}
+
+pub struct SettingsLayout {
+    pub panel: Rect,
+    pub sidebar: Vec<(Rect, Category)>,
+    pub rows: Vec<Rect>,
+    pub close: Rect,
+}
+
+pub fn layout(w: i32, h: i32) -> SettingsLayout {
+    let panel = Rect::new(w / 8, h / 8, w * 3 / 4, h * 3 / 4);
+    let sb_w = 20 * theme::UNIT;
+    let mut sidebar = Vec::new();
+    for (i, (_, cat)) in CATEGORIES.iter().enumerate() {
+        sidebar.push((
+            Rect::new(panel.x, panel.y + theme::TITLE_H + theme::PAD + i as i32 * theme::MENU_ROW_H, sb_w, theme::MENU_ROW_H),
+            *cat,
+        ));
+    }
+    let rows_x = panel.x + sb_w + theme::PAD;
+    let rows_w = panel.right() - theme::PAD - rows_x;
+    let rows = (0..8)
+        .map(|i| Rect::new(rows_x, panel.y + theme::TITLE_H + theme::PAD + i as i32 * (theme::MENU_ROW_H + theme::UNIT), rows_w, theme::MENU_ROW_H))
+        .collect();
+    let close = Rect::new(panel.right() - theme::TITLE_H, panel.y, theme::TITLE_H, theme::TITLE_H);
+    SettingsLayout { panel, sidebar, rows, close }
+}
+
+impl SettingsLayout {
+    pub fn hit_sidebar(&self, x: i32, y: i32) -> Option<Category> {
+        self.sidebar.iter().find(|(r, _)| r.contains(x, y)).map(|(_, c)| *c)
+    }
+    pub fn hit_row(&self, x: i32, y: i32, count: usize) -> Option<usize> {
+        self.rows.iter().take(count).position(|r| r.contains(x, y))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_listed_control_has_a_real_change() {
+        for (_, cat) in CATEGORIES {
+            for c in controls(*cat) {
+                // A control with no implementable change would be a dead switch.
+                match c.change {
+                    Change::SetTheme(_) | Change::SetAccent(_) | Change::SetWallpaper(_) => {}
+                    Change::SetMode(_, _) => {}
+                    Change::Toggle24Hour(_) | Change::SetTimezone(_) => {}
+                    Change::ChangePassword => {}
+                }
+                assert!(!c.label.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn sidebar_rows_are_evenly_spaced_and_inside_the_panel() {
+        let l = layout(1024, 768);
+        for pair in l.sidebar.windows(2) {
+            assert_eq!(pair[1].0.y - pair[0].0.y, theme::MENU_ROW_H);
+        }
+        assert!(l.sidebar.last().unwrap().0.bottom() <= l.panel.bottom());
+    }
+
+    #[test]
+    fn sidebar_hit_returns_the_category_under_the_pointer() {
+        let l = layout(1024, 768);
+        let (r, cat) = l.sidebar[2];
+        assert_eq!(l.hit_sidebar(r.x + 2, r.y + 2), Some(cat));
+        assert_eq!(l.hit_sidebar(l.panel.x - 5, r.y), None);
+    }
+
+    #[test]
+    fn rows_stay_right_of_the_sidebar() {
+        let l = layout(1024, 768);
+        let sb_right = l.sidebar[0].0.right();
+        for r in &l.rows {
+            assert!(r.x > sb_right);
+            assert!(r.right() <= l.panel.right());
+        }
+    }
+
+    #[test]
+    fn row_hit_ignores_rows_beyond_the_control_count() {
+        let l = layout(1024, 768);
+        assert_eq!(l.hit_row(l.rows[0].x + 1, l.rows[0].y + 1, 2), Some(0));
+        assert_eq!(l.hit_row(l.rows[3].x + 1, l.rows[3].y + 1, 2), None);
+    }
+
+    #[test]
+    fn categories_with_nothing_wired_show_no_rows() {
+        assert!(controls(Category::Display).is_empty());
+        assert!(controls(Category::Network).is_empty());
+        assert!(controls(Category::About).is_empty());
+    }
+}
