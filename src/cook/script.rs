@@ -2,6 +2,12 @@
 // Look up redoxer env script if you want to see how they work.
 
 pub(crate) static SHARED_PRESCRIPT: &str = r#"
+# The uploaded toolchain tarballs carry no <target>-pkg-config wrapper, so any
+# build script that probes pkg-config dies with EACCES on that name. Point every
+# recipe at the host pkg-config; cookbook already exports PKG_CONFIG_LIBDIR and
+# PKG_CONFIG_SYSROOT_DIR for the target sysroot, so the flags stay cross-correct.
+export PKG_CONFIG=pkg-config
+[ -z "${COOKBOOK_VERBOSE}" ] || echo "DEBUG: pkg-config -> $(command -v pkg-config || echo MISSING)" >&2
 # Build dynamically
 function DYNAMIC_INIT {
     case "${TARGET}" in
