@@ -28,6 +28,15 @@ shared-mime-info = {}
 # Windows-style shell: taskbar, start menu, desktop icons
 redox-desktop-shell = {}
 
+# Clock offset for the taskbar, in minutes east of UTC. The shell carries no
+# timezone database, so the image states the offset it wants; Cairo is +120 in
+# winter, and daylight saving would change this line.
+[[files]]
+path = "/etc/tz_offset_minutes"
+data = """
+120
+"""
+
 [[files]]
 path = "/usr/lib/init.d/20_orbital"
 data = """
