@@ -1,6 +1,0 @@
-#TODO mlua-sys crate error
-[source]
-git = "https://github.com/Etto48/HexPatch"
-shallow_clone = true
-[build]
-template = "cargo"

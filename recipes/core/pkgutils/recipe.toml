@@ -1,9 +1,0 @@
-[package]
-description = "Standard package manager for Redox"
-
-[source]
-git = "https://gitlab.redox-os.org/redox-os/pkgutils.git"
-
-[build]
-template = "cargo"
-cargopath = "pkg-cli"
