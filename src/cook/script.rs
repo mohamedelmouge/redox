@@ -153,7 +153,7 @@ if [ "${TARGET}" != "${COOKBOOK_HOST_TARGET}" ]
 then
     export PKG_CONFIG_ALLOW_CROSS=1
     export PKG_CONFIG_PATH=
-    export PKG_CONFIG_LIBDIR="${COOKBOOK_SYSROOT}/lib/pkgconfig"
+    export PKG_CONFIG_LIBDIR="${COOKBOOK_SYSROOT}/lib/pkgconfig:${COOKBOOK_SYSROOT}/share/pkgconfig"
     export PKG_CONFIG_SYSROOT_DIR="${COOKBOOK_SYSROOT}"
 fi
 
