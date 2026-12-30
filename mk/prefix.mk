@@ -51,7 +51,15 @@ $(PREFIX)/relibc: | $(RELIBC_SOURCE)
 	touch "$@.partial"
 	mv "$@.partial" "$@"
 
-$(PREFIX)/relibc-install: $(PREFIX)/relibc | $(PREFIX)/rust-install $(CONTAINER_TAG)
+# The 2025-12 tree never unpacks clang-install, but the rustc that ships in
+# rust-install links against libLLVM.so.21.1 from it, so relibc's `cargo clean`
+# dies with "error while loading shared libraries" without this.
+$(PREFIX)/clang-install: $(PREFIX)/clang-install.tar.gz
+	mkdir -p "$@"
+	tar -xzf "$<" -C "$@" --strip-components=1 --no-same-owner
+	touch "$@"
+
+$(PREFIX)/relibc-install: $(PREFIX)/relibc | $(PREFIX)/rust-install $(PREFIX)/clang-install $(CONTAINER_TAG)
 ifeq ($(PODMAN_BUILD),1)
 	$(PODMAN_RUN) make $@
 else
