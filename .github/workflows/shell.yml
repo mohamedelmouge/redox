@@ -42,4 +42,12 @@ jobs:
           cargo build --manifest-path shell/Cargo.toml --target x86_64-unknown-redox --release
       - name: host tests
         run: |
+          # The toolchain PATH above is step-local, so this step needs its own
+          # host rustc. Prefer whatever the image ships, else install stable.
+          export PATH="$HOME/.cargo/bin:/usr/local/cargo/bin:$PATH"
+          if ! command -v rustc >/dev/null 2>&1; then
+            curl -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustc --version
           rustc --edition 2021 --test shell/src/lib.rs -o /tmp/shell-tests && /tmp/shell-tests
