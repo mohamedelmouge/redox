@@ -10,7 +10,7 @@ dependencies = [
 ]
 script = """
 DYNAMIC_INIT
-wget -O config.sub "https://raw.githubusercontent.com/redox-unofficial-mirrors/gnu-config/master/config.sub?inline=false"
+wget -O config.sub "https://gitlab.redox-os.org/redox-os/gnu-config/-/raw/master/config.sub?inline=false"
 #export sdl_config="{COOKBOOK_SYSROOT}/bin/sdl-config"
 export CFLAGS="-I{COOKBOOK_SYSROOT}/include -I{COOKBOOK_SYSROOT}/include/SDL"
 export CXXFLAGS="$CFLAGS"

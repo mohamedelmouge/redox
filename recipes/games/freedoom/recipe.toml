@@ -1,5 +1,5 @@
 [source]
-git = "https://github.com/redox-os/freedoom.git"
+git = "https://gitlab.redox-os.org/redox-os/freedoom.git"
 
 [build]
 template = "custom"

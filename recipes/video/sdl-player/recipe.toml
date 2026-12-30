@@ -2,7 +2,7 @@
 description = "Simple video player based on SDL 1.2 and FFmpeg"
 
 [source]
-git = "https://github.com/redox-unofficial-mirrors/sdl-player.git"
+git = "https://gitlab.redox-os.org/redox-os/sdl-player.git"
 
 [build]
 template = "custom"

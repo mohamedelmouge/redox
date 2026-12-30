@@ -2,7 +2,7 @@
 description = "MIDI soundfont"
 
 [source]
-git = "https://github.com/redox-unofficial-mirrors/generaluser-gs.git"
+git = "https://gitlab.redox-os.org/redox-os/generaluser-gs.git"
 
 [build]
 template = "custom"

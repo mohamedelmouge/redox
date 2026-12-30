@@ -2,7 +2,7 @@
 description = "Commodore 64 emulator written in Rust"
 
 [source]
-git = "https://github.com/redox-os/rust64.git"
+git = "https://gitlab.redox-os.org/redox-os/rust64.git"
 #git_upstream = "https://github.com/kondrak/rust64.git"
 [build]
 template = "cargo"

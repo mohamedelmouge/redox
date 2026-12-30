@@ -2,7 +2,7 @@
 description = "Simple Directmedia Layer library (API version 2.x)"
 
 [source]
-git = "https://github.com/redox-unofficial-mirrors/sdl2.git"
+git = "https://gitlab.redox-os.org/redox-os/sdl2.git"
 branch = "redox-2.0.33"
 shallow_clone = true
 

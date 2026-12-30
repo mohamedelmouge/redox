@@ -1,5 +1,5 @@
 [source]
-git = "https://github.com/redox-os/gcc"
+git = "https://gitlab.redox-os.org/redox-os/gcc"
 branch = "redox-13.2.0"
 shallow_clone = true
 script = """

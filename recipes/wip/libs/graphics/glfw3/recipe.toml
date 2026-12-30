@@ -1,0 +1,25 @@
+#TODO compiled but untested
+# build instructions: https://www.glfw.org/docs/latest/compile.html
+[source]
+git = "https://github.com/glfw/glfw"
+rev = "3.4"
+shallow_clone = true
+patches = [
+    "redox.patch"
+]
+
+[build]
+template = "cmake"
+cmakeflags = [
+    "-DGLFW_BUILD_TESTS=OFF",
+    "-DGLFW_BUILD_DOCS=OFF",
+    "-DGLFW_BUILD_WAYLAND=ON",
+    "-DGLFW_BUILD_X11=OFF",
+]
+dependencies = [
+    "libxkbcommon",
+    "libwayland",
+]
+dev-dependencies = [
+    "evdev-proto",
+]

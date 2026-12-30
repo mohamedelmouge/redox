@@ -1,0 +1,21 @@
+diff -ruwN source/src/fg_geometry.c source-new/src/fg_geometry.c
+--- source/src/fg_geometry.c	2025-11-16 18:58:36.000000000 +0000
++++ source-new/src/fg_geometry.c	2026-12-06 16:14:18.981092677 +0000
+@@ -41,7 +41,7 @@
+ 
+ /* declare for drawing using the different OpenGL versions here so we can
+    have a nice code order below */
+-#ifndef GL_VERSION_1_1
++#if !defined(GL_VERSION_1_1) && !defined(GL_VERSION_ES_CM_1_0)
+ static void fghDrawGeometryWire10(GLfloat *varr, GLfloat *narr, GLushort *iarr,
+ 		GLsizei nparts, GLsizei npartverts, GLenum prim, GLushort *iarr2,
+ 		GLsizei nparts2, GLsizei npartverts2);
+@@ -219,7 +219,7 @@
+     }
+ }
+ 
+-#ifndef GL_VERSION_1_1
++#if !defined(GL_VERSION_1_1) && !defined(GL_VERSION_ES_CM_1_0)
+ static void fghDrawGeometryWire10(GLfloat *varr, GLfloat *narr, GLushort *iarr,
+ 		GLsizei nparts, GLsizei npartverts, GLenum prim, GLushort *iarr2,
+ 		GLsizei nparts2, GLsizei npartverts2)

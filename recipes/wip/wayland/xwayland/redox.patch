@@ -1,0 +1,35 @@
+diff -ruwN source/hw/xwayland/meson.build source-new/hw/xwayland/meson.build
+--- source/hw/xwayland/meson.build	2026-11-10 14:08:09.000000000 +0000
++++ source-new/hw/xwayland/meson.build	2026-12-10 09:04:01.567132892 +0000
+@@ -33,7 +33,7 @@
+ ]
+ 
+ scanner_dep = dependency('wayland-scanner', native: true)
+-scanner = find_program(scanner_dep.get_variable(pkgconfig : 'wayland_scanner'))
++scanner = find_program('wayland-scanner')
+ 
+ protocols_dep = dependency('wayland-protocols', version: wayland_protocols_req)
+ protodir = protocols_dep.get_variable(pkgconfig : 'pkgdatadir')
+diff -ruwN source/meson.build source-new/meson.build
+--- source/meson.build	2026-11-10 14:08:09.000000000 +0000
++++ source-new/meson.build	2026-12-10 09:10:24.124787026 +0000
+@@ -615,7 +615,3 @@
+ libxserver += libxserver_dri3
+ 
+ subdir('hw')
+-
+-if host_machine.system() != 'windows'
+-    subdir('test')
+-endif
+diff -ruwN source/os/access.c source-new/os/access.c
+--- source/os/access.c	2026-11-10 14:08:09.000000000 +0000
++++ source-new/os/access.c	2026-12-10 09:09:12.770561603 +0000
+@@ -124,7 +124,7 @@
+ #include <sys/un.h>
+ #endif
+ 
+-#if defined(SVR4) || defined(__GNU__)
++#if defined(SVR4) || defined(__GNU__) || defined(__redox__)
+ #include <sys/utsname.h>
+ #endif
+ #ifdef __GNU__

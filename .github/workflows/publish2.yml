@@ -18,10 +18,28 @@ jobs:
         run: |
           echo 'progress = bar:force:noscroll' > /etc/wgetrc
           curl https://sh.rustup.rs -sSf | sh -s -- -y --default-toolchain stable --profile minimal
-      - name: route recipe sources to the GitHub mirrors
+      - name: route recipe sources to reachable GitHub mirrors
         run: |
-          grep -rl 'gitlab.redox-os.org/redox-os/' recipes | xargs sed -i 's|https://gitlab.redox-os.org/redox-os/|https://github.com/redox-os/|g'
-          grep -rc 'github.com/redox-os/' recipes | grep -v ':0' | wc -l
+          set -u
+          names=$(grep -rho 'gitlab.redox-os.org/redox-os/[A-Za-z0-9_.-]*' recipes | sed 's|.*/redox-os/||; s|\.git$||' | sort -u)
+          echo "distinct redox repos referenced: $(printf '%s\n' "$names" | wc -l)"
+          printf '%s\n' "$names" | xargs -P 8 -I{} sh -c '
+            n="$1"
+            if git ls-remote --exit-code --heads "https://github.com/redox-os/$n" >/dev/null 2>&1; then
+              echo "redox-os $n"
+            elif git ls-remote --exit-code --heads "https://github.com/redox-unofficial-mirrors/$n" >/dev/null 2>&1; then
+              echo "redox-unofficial-mirrors $n"
+            else
+              echo "MISSING $n"
+            fi' sh {} > /tmp/hosts.txt
+          echo "resolved: $(grep -vc MISSING /tmp/hosts.txt)  missing: $(grep -c MISSING /tmp/hosts.txt || true)"
+          grep MISSING /tmp/hosts.txt | sed 's/^/::warning::no GitHub host for /' || true
+          grep -v MISSING /tmp/hosts.txt | while read -r host n; do
+            grep -rl "gitlab.redox-os.org/redox-os/$n" recipes 2>/dev/null | xargs -r sed -i "s|https://gitlab.redox-os.org/redox-os/$n|https://github.com/$host/$n|g" || true
+          done
+          grep -rl 'gitlab.redox-os.org/redox-os/gnu-config/-/raw/master' recipes 2>/dev/null | xargs -r sed -i 's|https://gitlab.redox-os.org/redox-os/gnu-config/-/raw/master|https://raw.githubusercontent.com/redox-unofficial-mirrors/gnu-config/master|g' || true
+          grep -rl 'gitlab.redox-os.org/redox-os/' recipes 2>/dev/null | xargs -r sed -i 's|https://gitlab.redox-os.org/redox-os/|https://github.com/redox-os/|g' || true
+          echo "remaining gitlab refs: $(grep -rl 'gitlab.redox-os.org/redox-os/' recipes 2>/dev/null | wc -l)"
       - name: prebuilt cross toolchain
         run: |
           mkdir -p prefix/x86_64-unknown-redox

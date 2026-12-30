@@ -2,7 +2,7 @@
 description = "Essential system components and drivers for Redox"
 
 [source]
-git = "https://github.com/redox-unofficial-mirrors/base.git"
+git = "https://gitlab.redox-os.org/redox-os/base.git"
 
 [build]
 template = "custom"

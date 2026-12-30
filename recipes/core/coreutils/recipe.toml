@@ -2,7 +2,7 @@
 description = "Core UNIX shell utilities"
 
 [source]
-git = "https://github.com/redox-os/coreutils.git"
+git = "https://gitlab.redox-os.org/redox-os/coreutils.git"
 
 [build]
 template = "cargo"

@@ -1,0 +1,41 @@
+diff -ruwN source/clutter/meson.build source-new/clutter/meson.build
+--- source/clutter/meson.build	2020-02-17 19:34:51.000000000 +0000
++++ source-new/clutter/meson.build	2026-12-10 14:29:37.004621329 +0000
+@@ -667,7 +667,7 @@
+ 
+ enabled_input_backends = []
+ 
+-if enabled_backends.contains('eglnative') or enabled_backends.contains('wayland')
++if enabled_backends.contains('eglnative')
+   enabled_input_backends += 'evdev'
+ endif
+ 
+@@ -679,6 +679,15 @@
+ 
+ need_xkb_utils = enabled_backends.contains('wayland') or enabled_backends.contains('mir')
+ 
++if need_xkb_utils
++  backend_deps += [
++    dependency('xkbcommon'),
++  ]
++  backend_sources += [
++    'evdev/clutter-xkb-utils.c',
++  ]
++endif
++
+ if enabled_input_backends.contains('evdev')
+   backend_deps += [
+     dependency('libinput', version: libinput_req_version),
+@@ -693,12 +702,6 @@
+     'evdev/clutter-event-evdev.c',
+   ]
+ 
+-  if need_xkb_utils
+-    backend_sources += [
+-      'evdev/clutter-xkb-utils.c',
+-    ]
+-  endif
+-
+   install_headers([
+       'evdev/clutter-evdev.h',
+     ],

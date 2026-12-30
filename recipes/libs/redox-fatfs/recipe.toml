@@ -2,6 +2,6 @@
 description = "Redox FAT filesystem family library"
 
 [source]
-git = "https://github.com/redox-unofficial-mirrors/redox-fatfs.git"
+git = "https://gitlab.redox-os.org/redox-os/redox-fatfs.git"
 [build]
 template = "cargo"

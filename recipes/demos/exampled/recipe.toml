@@ -2,7 +2,7 @@
 description = "Redox device driver daemon example"
 
 [source]
-git = "https://github.com/redox-unofficial-mirrors/exampled.git"
+git = "https://gitlab.redox-os.org/redox-os/exampled.git"
 
 [build]
 template = "cargo"

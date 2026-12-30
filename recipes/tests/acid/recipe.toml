@@ -1,5 +1,5 @@
 [source]
-git = "https://github.com/redox-os/acid.git"
+git = "https://gitlab.redox-os.org/redox-os/acid.git"
 shallow_clone = true
 [build]
 template = "custom"

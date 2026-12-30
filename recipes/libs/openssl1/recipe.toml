@@ -2,7 +2,7 @@
 description = "Library for SSL/TLS (API version 1.x)"
 
 [source]
-git = "https://github.com/redox-unofficial-mirrors/openssl.git"
+git = "https://gitlab.redox-os.org/redox-os/openssl.git"
 branch = "redox-v1"
 shallow_clone = true
 [build]
