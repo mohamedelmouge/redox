@@ -10,3 +10,5 @@ name = "redox_desktop_shell"
 path = "src/lib.rs"
 
 [dependencies]
+orbclient = "0.3"
+orbfont = "0.2"
