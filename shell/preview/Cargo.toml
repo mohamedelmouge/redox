@@ -1,0 +1,11 @@
+[package]
+name = "redox-desktop-shell-preview"
+version = "0.1.0"
+edition = "2021"
+description = "Renders the shell's real drawing path to PPM files on the host"
+
+# No dependencies on purpose: the modules are the shell crate's own sources,
+# pulled in by path, so this builds anywhere cargo runs - no SDL, no Orbital.
+[[bin]]
+name = "preview"
+path = "src/main.rs"
