@@ -17,7 +17,7 @@ mkdir -p dist
   echo "// Edit the module files and re-run ./bundle.sh instead."
   echo "#![allow(dead_code)]"
   echo
-  for m in theme panel surface icons state taskbar startmenu desktop render; do
+  for m in theme panel surface icons state taskbar startmenu settings desktop render; do
     echo "pub mod $m {"
     sed 's/^/    /' "src/$m.rs" | sed 's/^    $//'
     echo "}"

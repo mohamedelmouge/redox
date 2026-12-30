@@ -9,6 +9,7 @@ pub mod icons;
 pub mod panel;
 pub mod render;
 pub mod surface;
+pub mod settings;
 pub mod startmenu;
 pub mod state;
 pub mod taskbar;
