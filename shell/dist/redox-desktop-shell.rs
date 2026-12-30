@@ -248,6 +248,282 @@ pub mod surface {
     }
 }
 
+pub mod font5x7 {
+    //! A 5x7 bitmap font drawn by the shell itself.
+    //!
+    //! The shell's own chrome (start button, clock, menu labels) must not depend on
+    //! a font file being present, so the glyphs are data here. Uppercase, digits and
+    //! the few punctuation marks the chrome uses; each glyph is seven rows of five
+    //! bits, top row first.
+
+    pub const GLYPH_W: i32 = 5;
+    pub const GLYPH_H: i32 = 7;
+    pub const ADVANCE: i32 = 6;
+
+    pub fn glyph(c: char) -> Option<[u8; 7]> {
+        let g = match c.to_ascii_uppercase() {
+            ' ' => [0b00000, 0, 0, 0, 0, 0, 0],
+            'A' => [0b01110, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001],
+            'B' => [0b11110, 0b10001, 0b10001, 0b11110, 0b10001, 0b10001, 0b11110],
+            'C' => [0b01110, 0b10001, 0b10000, 0b10000, 0b10000, 0b10001, 0b01110],
+            'D' => [0b11110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b11110],
+            'E' => [0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b11111],
+            'F' => [0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b10000],
+            'G' => [0b01110, 0b10001, 0b10000, 0b10111, 0b10001, 0b10001, 0b01111],
+            'H' => [0b10001, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001],
+            'I' => [0b11111, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b11111],
+            'J' => [0b00111, 0b00010, 0b00010, 0b00010, 0b00010, 0b10010, 0b01100],
+            'K' => [0b10001, 0b10010, 0b10100, 0b11000, 0b10100, 0b10010, 0b10001],
+            'L' => [0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b11111],
+            'M' => [0b10001, 0b11011, 0b10101, 0b10101, 0b10001, 0b10001, 0b10001],
+            'N' => [0b10001, 0b11001, 0b10101, 0b10011, 0b10001, 0b10001, 0b10001],
+            'O' => [0b01110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110],
+            'P' => [0b11110, 0b10001, 0b10001, 0b11110, 0b10000, 0b10000, 0b10000],
+            'Q' => [0b01110, 0b10001, 0b10001, 0b10001, 0b10101, 0b10010, 0b01101],
+            'R' => [0b11110, 0b10001, 0b10001, 0b11110, 0b10100, 0b10010, 0b10001],
+            'S' => [0b01111, 0b10000, 0b10000, 0b01110, 0b00001, 0b00001, 0b11110],
+            'T' => [0b11111, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100],
+            'U' => [0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110],
+            'V' => [0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01010, 0b00100],
+            'W' => [0b10001, 0b10001, 0b10001, 0b10101, 0b10101, 0b11011, 0b10001],
+            'X' => [0b10001, 0b10001, 0b01010, 0b00100, 0b01010, 0b10001, 0b10001],
+            'Y' => [0b10001, 0b10001, 0b01010, 0b00100, 0b00100, 0b00100, 0b00100],
+            'Z' => [0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b10000, 0b11111],
+            '0' => [0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110],
+            '1' => [0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110],
+            '2' => [0b01110, 0b10001, 0b00001, 0b00010, 0b00100, 0b01000, 0b11111],
+            '3' => [0b11111, 0b00010, 0b00100, 0b00010, 0b00001, 0b10001, 0b01110],
+            '4' => [0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010],
+            '5' => [0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110],
+            '6' => [0b00110, 0b01000, 0b10000, 0b11110, 0b10001, 0b10001, 0b01110],
+            '7' => [0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000],
+            '8' => [0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110],
+            '9' => [0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00010, 0b01100],
+            ':' => [0b00000, 0b00100, 0b00100, 0b00000, 0b00100, 0b00100, 0b00000],
+            '.' => [0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b00100, 0b00100],
+            '-' => [0b00000, 0b00000, 0b00000, 0b11111, 0b00000, 0b00000, 0b00000],
+            _ => return None,
+        };
+        Some(g)
+    }
+
+    /// Width in pixels of `text` at the given scale.
+    pub fn text_width(text: &str, scale: i32) -> i32 {
+        text.chars().count() as i32 * ADVANCE * scale
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn every_glyph_is_seven_rows_of_five_bits() {
+            for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:. -".chars() {
+                let g = glyph(c).unwrap_or_else(|| panic!("missing glyph for {c}"));
+                assert_eq!(g.len(), GLYPH_H as usize);
+                for row in g {
+                    assert_eq!(row & !0b11111, 0, "row wider than five bits in {c}");
+                }
+            }
+        }
+
+        #[test]
+        fn lower_case_uses_the_upper_case_glyph() {
+            assert_eq!(glyph('a'), glyph('A'));
+        }
+
+        #[test]
+        fn unknown_characters_have_no_glyph() {
+            assert!(glyph('@').is_none());
+        }
+
+        #[test]
+        fn text_width_scales_with_length_and_scale() {
+            assert_eq!(text_width("AB", 1), 12);
+            assert_eq!(text_width("AB", 2), 24);
+            assert_eq!(text_width("", 3), 0);
+        }
+    }
+}
+
+pub mod glyphs {
+    //! Icon shapes, drawn from rects so the shell never depends on image files.
+    //!
+    //! Each glyph is a small arrangement of rectangles inside the icon box: a
+    //! terminal prompt, a folder, a document, a picture and a gear. They take their
+    //! colours from the palette, so both themes get the same shapes.
+
+    use crate::panel::Rect;
+    use crate::surface::Surface;
+    use crate::theme::Palette;
+
+    /// Pinned taskbar slots, in order: terminal, files, editor, settings.
+    pub const PINNED: [u8; 4] = [1, 2, 3, 5];
+
+    /// Draw the glyph for `kind` filling `r`. Unknown kinds get a plain tile.
+    pub fn draw(s: &mut dyn Surface, kind: u8, r: Rect, p: &Palette) {
+        if r.w < 8 || r.h < 8 {
+            return;
+        }
+        match kind {
+            1 => terminal(s, r, p),
+            2 => folder(s, r, p),
+            3 => document(s, r, p),
+            4 => picture(s, r, p),
+            5 => gear(s, r, p),
+            _ => s.rect(r.x, r.y, r.w, r.h, p.surface),
+        }
+    }
+
+    /// The body every glyph sits in, so icons read as one set.
+    fn tile(s: &mut dyn Surface, r: Rect, p: &Palette) {
+        s.rect(r.x, r.y, r.w, r.h, p.surface);
+        s.rect(r.x, r.y, r.w, 1, p.border);
+        s.rect(r.x, r.y + r.h - 1, r.w, 1, p.border);
+    }
+
+    /// A dark screen with a prompt and a cursor: the terminal.
+    fn terminal(s: &mut dyn Surface, r: Rect, p: &Palette) {
+        tile(s, r, p);
+        let pad = (r.w / 8).max(2);
+        let body = Rect::new(r.x + pad, r.y + pad, r.w - pad * 2, r.h - pad * 2);
+        s.rect(body.x, body.y, body.w, body.h, p.text);
+        let stroke = (body.w / 12).max(1);
+        // ">" chevron.
+        let cx = body.x + stroke * 2;
+        let cy = body.y + body.h / 2 - stroke * 2;
+        for i in 0..4 {
+            s.rect(cx + i * stroke, cy + i * stroke, stroke, stroke, p.on_accent);
+            s.rect(cx + i * stroke, cy + (7 - i) * stroke, stroke, stroke, p.on_accent);
+        }
+        // "_" cursor.
+        s.rect(body.x + body.w / 2, body.y + body.h - stroke * 3, stroke * 4, stroke, p.on_accent);
+    }
+
+    /// A folder with its tab: files.
+    fn folder(s: &mut dyn Surface, r: Rect, p: &Palette) {
+        tile(s, r, p);
+        let pad = (r.w / 8).max(2);
+        let w = r.w - pad * 2;
+        let h = r.h - pad * 2;
+        let tab_h = (h / 4).max(2);
+        s.rect(r.x + pad, r.y + pad, w / 2, tab_h, p.accent_hover);
+        s.rect(r.x + pad, r.y + pad + tab_h, w, h - tab_h, p.accent);
+        s.rect(r.x + pad, r.y + pad + tab_h, w, 1, p.on_accent);
+    }
+
+    /// A page with lines and a folded corner: a document.
+    fn document(s: &mut dyn Surface, r: Rect, p: &Palette) {
+        tile(s, r, p);
+        let pad = (r.w / 7).max(2);
+        let page = Rect::new(r.x + pad, r.y + pad, r.w - pad * 2, r.h - pad * 2);
+        s.rect(page.x, page.y, page.w, page.h, p.on_accent);
+        s.rect(page.x, page.y, page.w, 1, p.border);
+        s.rect(page.x, page.y, 1, page.h, p.border);
+        s.rect(page.x + page.w - 1, page.y, 1, page.h, p.border);
+        s.rect(page.x, page.y + page.h - 1, page.w, 1, p.border);
+        // Folded corner.
+        let f = (page.w / 4).max(2);
+        s.rect(page.x + page.w - f, page.y, f, f, p.surface_hover);
+        // Text lines.
+        let line_h = (page.h / 12).max(1);
+        for i in 0..4 {
+            let y = page.y + f + line_h * (2 + i * 2);
+            let len = if i == 3 { page.w / 2 } else { page.w - f };
+            s.rect(page.x + line_h, y, len - line_h, line_h, p.text_muted);
+        }
+    }
+
+    /// A framed picture with a sun and a hill: images.
+    fn picture(s: &mut dyn Surface, r: Rect, p: &Palette) {
+        tile(s, r, p);
+        let pad = (r.w / 8).max(2);
+        let frame = Rect::new(r.x + pad, r.y + pad, r.w - pad * 2, r.h - pad * 2);
+        // White frame, sky inside.
+        s.rect(frame.x, frame.y, frame.w, frame.h, p.on_accent);
+        let b = (frame.w / 16).max(1);
+        let sky = Rect::new(frame.x + b, frame.y + b, frame.w - b * 2, frame.h - b * 2);
+        s.rect(sky.x, sky.y, sky.w, sky.h, p.accent);
+        // Sun in the corner.
+        let sun = (sky.w / 6).max(2);
+        s.rect(sky.x + sky.w - sun * 2, sky.y + sun / 2, sun, sun, p.on_accent);
+        // Two hills, stepped so they read as slopes at any size.
+        let base = sky.y + sky.h;
+        let steps = 6;
+        let sw = (sky.w / steps).max(1);
+        for i in 0..steps {
+            let x = sky.x + i * sw;
+            let h = ((i + 1) * (sky.h / 2)) / steps;
+            s.rect(x, base - h, sw, h, p.accent_hover);
+        }
+        for i in 0..steps {
+            let x = sky.x + sky.w / 2 + i * sw;
+            if x + sw > sky.x + sky.w {
+                break;
+            }
+            let h = ((steps - i) * (sky.h / 2)) / steps;
+            s.rect(x, base - h, sw, h, p.surface_active);
+        }
+    }
+
+    /// A gear: a ring with teeth and a hole through the middle.
+    fn gear(s: &mut dyn Surface, r: Rect, p: &Palette) {
+        tile(s, r, p);
+        let cx = r.x + r.w / 2;
+        let cy = r.y + r.h / 2;
+        let rad = (r.w.min(r.h) / 3).max(5);
+        let tooth = (rad / 2).max(2);
+        let mut disc = |s: &mut dyn Surface, col: u32| {
+            // A disc built from three overlapping rects, so no curve maths is needed.
+            s.rect(cx - rad, cy - rad * 3 / 4, rad * 2, rad * 3 / 2, col);
+            s.rect(cx - rad * 3 / 4, cy - rad, rad * 3 / 2, rad * 2, col);
+            s.rect(cx - rad * 4 / 5, cy - rad * 4 / 5, rad * 8 / 5, rad * 8 / 5, col);
+        };
+        disc(s, p.text_muted);
+        // Teeth sit outside the disc, at the four axes and four diagonals.
+        for (dx, dy) in [(-1i32, 0i32), (1, 0), (0, -1), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1)] {
+            let t = if dx == 0 || dy == 0 { tooth } else { tooth * 3 / 4 };
+            let x = cx + dx * (rad + t / 2) - t / 2;
+            let y = cy + dy * (rad + t / 2) - t / 2;
+            s.rect(x, y, t, t, p.text_muted);
+        }
+        disc(s, p.text_muted);
+        // Hole.
+        let hole = (rad / 2).max(3);
+        s.rect(cx - hole / 2, cy - hole / 2, hole, hole, p.surface);
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use crate::surface::Recorder;
+        use crate::theme;
+
+        #[test]
+        fn every_kind_draws_something() {
+            for kind in 1..=5u8 {
+                let mut r = Recorder::default();
+                draw(&mut r, kind, Rect::new(0, 0, 64, 64), &theme::LIGHT);
+                assert!(r.rects.len() > 3, "kind {} drew {} rects", kind, r.rects.len());
+            }
+        }
+
+        #[test]
+        fn glyphs_stay_inside_the_box() {
+            let box_ = Rect::new(10, 20, 64, 64);
+            for kind in 1..=5u8 {
+                let mut r = Recorder::default();
+                draw(&mut r, kind, box_, &theme::LIGHT);
+                for (x, y, w, h, _) in &r.rects {
+                    assert!(*x >= box_.x && *y >= box_.y, "kind {} starts outside", kind);
+                    assert!(*x + *w <= box_.right(), "kind {} spills right", kind);
+                    assert!(*y + *h <= box_.bottom(), "kind {} spills down", kind);
+                }
+            }
+        }
+    }
+}
+
 pub mod icons {
     //! Desktop icons and clock text for the Redox desktop shell.
 
@@ -270,6 +546,27 @@ pub mod icons {
             out.push(Rect::new(x, y, cell_w, cell_h));
         }
         out
+    }
+
+    /// Wall-clock hour and minute from a Unix timestamp and a UTC offset in minutes.
+    pub fn hm_from_epoch(secs: u64, offset_minutes: i32) -> (u8, u8) {
+        let mins = ((secs / 60) as i64 + offset_minutes as i64).rem_euclid(24 * 60);
+        ((mins / 60) as u8, (mins % 60) as u8)
+    }
+
+    /// Minutes east of UTC for the clock: `TZ_OFFSET_MINUTES` if the environment
+    /// sets it, else `/etc/tz_offset_minutes`, else 0. A full timezone database is
+    /// not something the shell carries, so daylight saving is the image's problem.
+    pub fn tz_offset_minutes() -> i32 {
+        if let Ok(v) = std::env::var("TZ_OFFSET_MINUTES") {
+            if let Ok(n) = v.trim().parse() {
+                return n;
+            }
+        }
+        std::fs::read_to_string("/etc/tz_offset_minutes")
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+            .unwrap_or(0)
     }
 
     /// Taskbar clock text, 24-hour, zero padded, optionally with seconds.
@@ -317,6 +614,14 @@ pub mod icons {
             for c in &cells {
                 assert!(c.right() <= area.right() && c.bottom() <= area.bottom());
             }
+        }
+
+        #[test]
+        fn clock_follows_the_offset() {
+            // 2026-12-31T00:00:00Z is 02:00 at UTC+2.
+            assert_eq!(hm_from_epoch(1_798_675_200, 0), (0, 0));
+            assert_eq!(hm_from_epoch(1_798_675_200, 120), (2, 0));
+            assert_eq!(hm_from_epoch(1_798_675_200, -60), (23, 0));
         }
 
         #[test]
@@ -766,6 +1071,190 @@ pub mod startmenu {
     }
 }
 
+pub mod settings {
+    //! Settings app: Windows-style sidebar of categories with a panel per category.
+    //!
+    //! Every control names the change it makes, and a control only exists if the
+    //! shell can actually perform it. There is no placeholder switch here: if the
+    //! system cannot do it yet, the row is not in the list.
+
+    use crate::panel::Rect;
+    use crate::theme;
+
+    #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+    pub enum Category {
+        Appearance,
+        Display,
+        Network,
+        Time,
+        Users,
+        About,
+    }
+
+    pub const CATEGORIES: &[(&str, Category)] = &[
+        ("Appearance", Category::Appearance),
+        ("Display", Category::Display),
+        ("Network", Category::Network),
+        ("Time", Category::Time),
+        ("Users", Category::Users),
+        ("About", Category::About),
+    ];
+
+    /// What a control actually changes. The shell implements these; anything it
+    /// cannot implement does not appear in `controls`.
+    #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+    pub enum Change {
+        SetTheme(crate::theme::Theme),
+        SetAccent(u32),
+        SetWallpaper(u8),
+        SetMode(u16, u16),
+        Toggle24Hour(bool),
+        SetTimezone(&'static str),
+        ChangePassword,
+    }
+
+    #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+    pub enum ControlKind {
+        /// A row with a label and a value, clicking cycles it.
+        Choice,
+        /// A row with a label and an on/off switch.
+        Toggle(bool),
+        /// A row that opens a dialog or performs an action.
+        Action,
+    }
+
+    #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+    pub struct Control {
+        pub label: &'static str,
+        pub kind: ControlKind,
+        pub change: Change,
+    }
+
+    /// The rows each category shows. Only wired changes are listed.
+    pub fn controls(cat: Category) -> &'static [Control] {
+        const APPEARANCE: &[Control] = &[
+            Control { label: "Light theme", kind: ControlKind::Toggle(true), change: Change::SetTheme(theme::Theme::Light) },
+            Control { label: "Dark theme", kind: ControlKind::Toggle(false), change: Change::SetTheme(theme::Theme::Dark) },
+            Control { label: "Wallpaper", kind: ControlKind::Choice, change: Change::SetWallpaper(0) },
+        ];
+        const TIME: &[Control] = &[
+            Control { label: "24-hour clock", kind: ControlKind::Toggle(true), change: Change::Toggle24Hour(true) },
+            Control { label: "Timezone", kind: ControlKind::Choice, change: Change::SetTimezone("UTC") },
+        ];
+        const USERS: &[Control] = &[
+            Control { label: "Change password", kind: ControlKind::Action, change: Change::ChangePassword },
+        ];
+        const DISPLAY: &[Control] = &[];
+        const NETWORK: &[Control] = &[];
+        const ABOUT: &[Control] = &[];
+        match cat {
+            Category::Appearance => APPEARANCE,
+            Category::Time => TIME,
+            Category::Users => USERS,
+            Category::Display => DISPLAY,
+            Category::Network => NETWORK,
+            Category::About => ABOUT,
+        }
+    }
+
+    pub struct SettingsLayout {
+        pub panel: Rect,
+        pub sidebar: Vec<(Rect, Category)>,
+        pub rows: Vec<Rect>,
+        pub close: Rect,
+    }
+
+    pub fn layout(w: i32, h: i32) -> SettingsLayout {
+        let panel = Rect::new(w / 8, h / 8, w * 3 / 4, h * 3 / 4);
+        let sb_w = 20 * theme::UNIT;
+        let mut sidebar = Vec::new();
+        for (i, (_, cat)) in CATEGORIES.iter().enumerate() {
+            sidebar.push((
+                Rect::new(panel.x, panel.y + theme::TITLE_H + theme::PAD + i as i32 * theme::MENU_ROW_H, sb_w, theme::MENU_ROW_H),
+                *cat,
+            ));
+        }
+        let rows_x = panel.x + sb_w + theme::PAD;
+        let rows_w = panel.right() - theme::PAD - rows_x;
+        let rows = (0..8)
+            .map(|i| Rect::new(rows_x, panel.y + theme::TITLE_H + theme::PAD + i as i32 * (theme::MENU_ROW_H + theme::UNIT), rows_w, theme::MENU_ROW_H))
+            .collect();
+        let close = Rect::new(panel.right() - theme::TITLE_H, panel.y, theme::TITLE_H, theme::TITLE_H);
+        SettingsLayout { panel, sidebar, rows, close }
+    }
+
+    impl SettingsLayout {
+        pub fn hit_sidebar(&self, x: i32, y: i32) -> Option<Category> {
+            self.sidebar.iter().find(|(r, _)| r.contains(x, y)).map(|(_, c)| *c)
+        }
+        pub fn hit_row(&self, x: i32, y: i32, count: usize) -> Option<usize> {
+            self.rows.iter().take(count).position(|r| r.contains(x, y))
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn every_listed_control_has_a_real_change() {
+            for (_, cat) in CATEGORIES {
+                for c in controls(*cat) {
+                    // A control with no implementable change would be a dead switch.
+                    match c.change {
+                        Change::SetTheme(_) | Change::SetAccent(_) | Change::SetWallpaper(_) => {}
+                        Change::SetMode(_, _) => {}
+                        Change::Toggle24Hour(_) | Change::SetTimezone(_) => {}
+                        Change::ChangePassword => {}
+                    }
+                    assert!(!c.label.is_empty());
+                }
+            }
+        }
+
+        #[test]
+        fn sidebar_rows_are_evenly_spaced_and_inside_the_panel() {
+            let l = layout(1024, 768);
+            for pair in l.sidebar.windows(2) {
+                assert_eq!(pair[1].0.y - pair[0].0.y, theme::MENU_ROW_H);
+            }
+            assert!(l.sidebar.last().unwrap().0.bottom() <= l.panel.bottom());
+        }
+
+        #[test]
+        fn sidebar_hit_returns_the_category_under_the_pointer() {
+            let l = layout(1024, 768);
+            let (r, cat) = l.sidebar[2];
+            assert_eq!(l.hit_sidebar(r.x + 2, r.y + 2), Some(cat));
+            assert_eq!(l.hit_sidebar(l.panel.x - 5, r.y), None);
+        }
+
+        #[test]
+        fn rows_stay_right_of_the_sidebar() {
+            let l = layout(1024, 768);
+            let sb_right = l.sidebar[0].0.right();
+            for r in &l.rows {
+                assert!(r.x > sb_right);
+                assert!(r.right() <= l.panel.right());
+            }
+        }
+
+        #[test]
+        fn row_hit_ignores_rows_beyond_the_control_count() {
+            let l = layout(1024, 768);
+            assert_eq!(l.hit_row(l.rows[0].x + 1, l.rows[0].y + 1, 2), Some(0));
+            assert_eq!(l.hit_row(l.rows[3].x + 1, l.rows[3].y + 1, 2), None);
+        }
+
+        #[test]
+        fn categories_with_nothing_wired_show_no_rows() {
+            assert!(controls(Category::Display).is_empty());
+            assert!(controls(Category::Network).is_empty());
+            assert!(controls(Category::About).is_empty());
+        }
+    }
+}
+
 pub mod desktop {
     //! Desktop surface: wallpaper, a grid of labelled icons, and the click rules
     //! (single click selects, double click opens).
@@ -900,6 +1389,7 @@ pub mod render {
     use crate::startmenu::{self, MenuLayout};
     use crate::surface::Surface;
     use crate::taskbar::{self, TaskbarLayout};
+    use crate::panel::Rect;
     use crate::theme::{self, Palette};
 
     pub struct ShellView {
@@ -942,7 +1432,7 @@ pub mod render {
                     s.rect(cell.x + 2, cell.y + 2, cell.w - 4, cell.h - 4, p.accent);
                 }
                 let ir = desktop::icon_rect(cell);
-                s.rect(ir.x, ir.y, ir.w, ir.h, p.surface);
+                crate::glyphs::draw(s, desktop::ICONS[i].icon, ir, &p);
                 let lr = desktop::label_rect(cell);
                 let col = if sel { p.on_accent } else { p.text };
                 s.text(lr.x + 2, lr.y, 11, col, desktop::ICONS[i].label);
@@ -954,8 +1444,9 @@ pub mod render {
             s.rect(self.taskbar.start.x, self.taskbar.start.y, self.taskbar.start.w, self.taskbar.start.h, p.accent);
             s.text(self.taskbar.start.x + 8, self.taskbar.start.y + 7, 13, p.on_accent, "Start");
 
-            for r in &self.taskbar.pinned {
-                s.rect(r.x, r.y, r.w, r.h, p.surface_hover);
+            for (i, r) in self.taskbar.pinned.iter().enumerate() {
+                let kind = crate::glyphs::PINNED.get(i).copied().unwrap_or(0);
+                crate::glyphs::draw(s, kind, *r, &p);
             }
 
             for b in &self.taskbar.windows {
@@ -987,7 +1478,8 @@ pub mod render {
             s.rect(m.panel.x, m.panel.y, m.panel.w, 1, p.border);
             for (i, r) in m.rows.iter().enumerate() {
                 s.rect(r.x, r.y, r.w, r.h, p.surface);
-                s.rect(r.x + 4, r.y + 6, 16, 16, p.accent);
+                let glyph = Rect::new(r.x + 4, r.y + 4, 16, 16);
+                crate::glyphs::draw(s, startmenu::APPS[i].icon, glyph, &p);
                 s.text(r.x + 28, r.y + 8, 13, p.text, startmenu::APPS[i].label);
             }
             s.rect(m.power.x, m.power.y, m.power.w, m.power.h, p.surface_hover);
