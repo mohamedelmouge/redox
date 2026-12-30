@@ -58,7 +58,14 @@ else
 	rm -rf "$@.partial" "$@"
 	cp -r "$(PREFIX)/rust-install" "$@.partial"
 	rm -rf "$@.partial/$(TARGET)/include/"*
-	cp -r "$(PREFIX)/rust-install/$(GNU_TARGET)/include/c++" "$@.partial/$(GNU_TARGET)/include/c++"
+	if [ -d "$(PREFIX)/rust-install/$(GNU_TARGET)/include/c++" ]; then \
+		cp -r "$(PREFIX)/rust-install/$(GNU_TARGET)/include/c++" "$@.partial/$(GNU_TARGET)/include/c++"; \
+	elif [ -d "$(PREFIX)/gcc-install/$(GNU_TARGET)/include/c++" ]; then \
+		echo "C++ headers come from gcc-install in this toolchain"; \
+		cp -r "$(PREFIX)/gcc-install/$(GNU_TARGET)/include/c++" "$@.partial/$(GNU_TARGET)/include/c++"; \
+	else \
+		echo "no C++ headers in the toolchain tarballs; building relibc without them"; \
+	fi
 	cp -r "$(PREFIX)/rust-install/lib/rustlib/$(HOST_TARGET)/lib/" "$@.partial/lib/rustlib/$(HOST_TARGET)/"
 	cd "$<" && \
 	export PATH="$(ROOT)/$@.partial/bin:$$PATH" && \
