@@ -25,6 +25,8 @@ patchelf = {}
 pop-icon-theme = {}
 rustpython = {}
 shared-mime-info = {}
+# Windows-style shell: taskbar, start menu, desktop icons
+redox-desktop-shell = {}
 
 [[files]]
 path = "/usr/lib/init.d/20_orbital"
@@ -32,7 +34,7 @@ data = """
 audiod
 export BROWSER /bin/netsurf-fb
 export VT 3
-nowait orbital orblogin launcher
+nowait orbital orblogin redox-desktop-shell
 unset BROWSER
 unset VT
 """

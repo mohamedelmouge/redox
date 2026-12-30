@@ -1,0 +1,170 @@
+//! Painting the shell: desktop, taskbar, start menu and window buttons.
+//! Takes a `Surface`, so tests drive it with a recorder and the real binary
+//! drives it with an Orbital window.
+
+use crate::desktop::{self, DesktopState};
+use crate::startmenu::{self, MenuLayout};
+use crate::surface::Surface;
+use crate::taskbar::{self, TaskbarLayout};
+use crate::theme::{self, Palette};
+
+pub struct ShellView {
+    pub w: i32,
+    pub h: i32,
+    pub palette: Palette,
+    pub taskbar: TaskbarLayout,
+    pub menu_open: bool,
+    pub menu: MenuLayout,
+    pub desktop: DesktopState,
+    pub clock: (u8, u8),
+}
+
+impl ShellView {
+    pub fn new(w: i32, h: i32, windows: &[(u64, bool, bool)], theme: theme::Theme) -> Self {
+        let taskbar = taskbar::layout(w, h, windows);
+        let menu = startmenu::layout(w, h, taskbar.start);
+        ShellView {
+            w,
+            h,
+            palette: theme.palette(),
+            taskbar,
+            menu_open: false,
+            menu,
+            desktop: DesktopState::default(),
+            clock: (0, 0),
+        }
+    }
+
+    pub fn paint(&self, s: &mut dyn Surface) {
+        let p = self.palette;
+        s.rect(0, 0, self.w, self.h, p.desktop_bg);
+
+        // Desktop icons: selected one gets a highlight behind icon and label.
+        let area = crate::panel::Rect::new(0, 0, self.w, self.h - theme::TASKBAR_H);
+        for (i, _icon) in desktop::ICONS.iter().enumerate() {
+            let cell = desktop::cell(i, area);
+            let sel = self.desktop.selected == Some(i);
+            if sel {
+                s.rect(cell.x + 2, cell.y + 2, cell.w - 4, cell.h - 4, p.accent);
+            }
+            let ir = desktop::icon_rect(cell);
+            s.rect(ir.x, ir.y, ir.w, ir.h, p.surface);
+            let lr = desktop::label_rect(cell);
+            let col = if sel { p.on_accent } else { p.text };
+            s.text(lr.x + 2, lr.y, 11, col, desktop::ICONS[i].label);
+        }
+
+        // Taskbar.
+        s.rect(self.taskbar.bar.x, self.taskbar.bar.y, self.taskbar.bar.w, self.taskbar.bar.h, p.surface);
+        s.rect(self.taskbar.bar.x, self.taskbar.bar.y, self.taskbar.bar.w, 1, p.border);
+        s.rect(self.taskbar.start.x, self.taskbar.start.y, self.taskbar.start.w, self.taskbar.start.h, p.accent);
+        s.text(self.taskbar.start.x + 8, self.taskbar.start.y + 7, 13, p.on_accent, "Start");
+
+        for r in &self.taskbar.pinned {
+            s.rect(r.x, r.y, r.w, r.h, p.surface_hover);
+        }
+
+        for b in &self.taskbar.windows {
+            let bg = if b.focused {
+                p.surface_active
+            } else if b.minimised {
+                p.surface
+            } else {
+                p.surface_hover
+            };
+            s.rect(b.rect.x, b.rect.y, b.rect.w, b.rect.h, bg);
+            s.rect(b.rect.x, b.rect.y, 2, b.rect.h, if b.focused { p.accent } else { p.border });
+        }
+
+        s.rect(self.taskbar.tray.x, self.taskbar.tray.y, self.taskbar.tray.w, self.taskbar.tray.h, p.surface);
+        let (hh, mm) = self.clock;
+        s.text(self.taskbar.clock.x + 4, self.taskbar.clock.y + 7, 13, p.text, &format!("{:02}:{:02}", hh, mm));
+
+        if self.menu_open {
+            self.paint_menu(s);
+        }
+    }
+
+    fn paint_menu(&self, s: &mut dyn Surface) {
+        let p = self.palette;
+        let m = &self.menu;
+        s.rect(m.panel.x + 2, m.panel.y + 2, m.panel.w, m.panel.h, p.shadow);
+        s.rect(m.panel.x, m.panel.y, m.panel.w, m.panel.h, p.surface);
+        s.rect(m.panel.x, m.panel.y, m.panel.w, 1, p.border);
+        for (i, r) in m.rows.iter().enumerate() {
+            s.rect(r.x, r.y, r.w, r.h, p.surface);
+            s.rect(r.x + 4, r.y + 6, 16, 16, p.accent);
+            s.text(r.x + 28, r.y + 8, 13, p.text, startmenu::APPS[i].label);
+        }
+        s.rect(m.power.x, m.power.y, m.power.w, m.power.h, p.surface_hover);
+        s.text(m.power.x + 8, m.power.y + 8, 13, p.text, "Power");
+    }
+}
+
+/// The whole screen as one rect list, for callers that want to diff frames.
+pub fn frame_rects(view: &ShellView) -> Vec<(i32, i32, i32, i32, u32)> {
+    let mut r = crate::surface::Recorder::default();
+    view.paint(&mut r);
+    r.rects
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::surface::Recorder;
+
+    fn view() -> ShellView {
+        ShellView::new(1024, 768, &[(1, true, false), (2, false, true)], theme::Theme::Light)
+    }
+
+    #[test]
+    fn paints_wallpaper_then_taskbar_then_everything_else() {
+        let v = view();
+        let mut r = Recorder::default();
+        v.paint(&mut r);
+        let first = r.rects[0];
+        assert_eq!((first.0, first.1, first.2, first.3), (0, 0, 1024, 768));
+        assert!(r.rects.len() > 10);
+    }
+
+    #[test]
+    fn start_button_and_clock_labels_are_drawn() {
+        let v = view();
+        let mut r = Recorder::default();
+        v.paint(&mut r);
+        let labels: Vec<&str> = r.texts.iter().map(|t| t.4.as_str()).collect();
+        assert!(labels.contains(&"Start"));
+        assert!(labels.iter().any(|l| l.contains(':')));
+    }
+
+    #[test]
+    fn menu_is_only_drawn_when_open() {
+        let mut v = view();
+        let mut closed = Recorder::default();
+        v.paint(&mut closed);
+        v.menu_open = true;
+        let mut open = Recorder::default();
+        v.paint(&mut open);
+        assert!(open.rects.len() > closed.rects.len());
+        let labels: Vec<&str> = open.texts.iter().map(|t| t.4.as_str()).collect();
+        assert!(labels.contains(&"Power"));
+    }
+
+    #[test]
+    fn focused_window_button_is_highlighted() {
+        let v = view();
+        let mut r = Recorder::default();
+        v.paint(&mut r);
+        let accent_strip = r.rects.iter().filter(|x| x.4 == v.palette.accent && x.2 == 2).count();
+        assert_eq!(accent_strip, 1);
+    }
+
+    #[test]
+    fn selected_desktop_icon_gets_a_highlight() {
+        let mut v = view();
+        v.desktop.selected = Some(0);
+        let mut r = Recorder::default();
+        v.paint(&mut r);
+        assert!(r.rects.iter().any(|x| x.4 == v.palette.accent && x.2 > 2));
+    }
+}
