@@ -1,0 +1,42 @@
+#TODO compiled, not tested
+[source]
+tar = "https://github.com/hrydgard/ppsspp/releases/download/v2.0/ppsspp-2.0.tar.xz"
+blake3 = "01cc954d1ff8e411ce8b253b46e80d4bcd043e8245f9aa9d7a6f6e43ec2b0525"
+patches = [
+    "redox.patch"
+]
+[build]
+template = "custom"
+dependencies = [
+    "ffmpeg6",
+    "freetype2",
+    "libzip",
+    "mesa",
+    "mesa-glu",
+    "sdl3",
+    "sdl3-ttf",
+    "zlib",
+    "glew",
+    "fontconfig",
+    "curl",
+    "zstd",
+]
+script = """
+DYNAMIC_INIT
+export CPPFLAGS+=" -DENET_IPV4_ONLY"
+COOKBOOK_CMAKE_FLAGS+=(
+    -DPPSSPP_NO_X11=ON
+    -DUSE_DISCORD=OFF
+    -DUSE_FFMPEG=OFF
+    -DUSE_MINIUPNPC=OFF
+    -DUSE_SYSTEM_FFMPEG=ON
+    -DUSE_SYSTEM_ZSTD=ON
+    -DUSE_SYSTEM_FREETYPE=ON
+    -DUSE_SYSTEM_LIBZIP=ON
+    -DUSING_EGL=ON
+    -DUSING_FBDEV=OFF
+    -DUSING_GLES2=ON
+    -DUNIX=ON
+)
+cookbook_cmake
+"""
