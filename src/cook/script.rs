@@ -2,12 +2,21 @@
 // Look up redoxer env script if you want to see how they work.
 
 pub(crate) static SHARED_PRESCRIPT: &str = r#"
-# The uploaded toolchain tarballs carry no <target>-pkg-config wrapper, so any
-# build script that probes pkg-config dies with EACCES on that name. Point every
-# recipe at the host pkg-config; cookbook already exports PKG_CONFIG_LIBDIR and
+# The uploaded toolchain tarballs carry no <target>-pkg-config wrapper, so build
+# scripts that resolve that name die with EACCES. Provide the name ourselves, on
+# a PATH directory that comes first, and point the crate's target variable at the
+# host binary as well. cookbook already exports PKG_CONFIG_LIBDIR and
 # PKG_CONFIG_SYSROOT_DIR for the target sysroot, so the flags stay cross-correct.
+_pkgconf_shim="${COOKBOOK_BUILD}/pkgconfig-shim"
+mkdir -p "${_pkgconf_shim}" "${COOKBOOK_SYSROOT}/bin"
+for _d in "${_pkgconf_shim}" "${COOKBOOK_SYSROOT}/bin"; do
+    printf '#!/bin/sh\nexec pkg-config "$@"\n' > "${_d}/x86_64-unknown-redox-pkg-config"
+    chmod 755 "${_d}/x86_64-unknown-redox-pkg-config"
+done
+export PATH="${_pkgconf_shim}:${PATH}"
 export PKG_CONFIG=pkg-config
-[ -z "${COOKBOOK_VERBOSE}" ] || echo "DEBUG: pkg-config -> $(command -v pkg-config || echo MISSING)" >&2
+export PKG_CONFIG_x86_64_unknown_redox=pkg-config
+[ -z "${COOKBOOK_VERBOSE}" ] || echo "DEBUG: pkg-config -> $(command -v pkg-config || echo MISSING); shim -> ${_pkgconf_shim}" >&2
 # Build dynamically
 function DYNAMIC_INIT {
     case "${TARGET}" in
