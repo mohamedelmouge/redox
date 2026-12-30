@@ -100,7 +100,7 @@ function DYNAMIC_STATIC_INIT {
 }
 
 function GNU_CONFIG_GET {
-  wget -O "$1" "https://gitlab.redox-os.org/redox-os/gnu-config/-/raw/master/config.sub?inline=false"
+  wget -O "$1" "https://raw.githubusercontent.com/redox-unofficial-mirrors/gnu-config/master/config.sub"
 }
 
 # This ensure REDOXER_RUSTFLAGS_KEY always available or fallback
