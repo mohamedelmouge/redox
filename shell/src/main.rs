@@ -13,10 +13,10 @@ use redox_desktop_shell::theme;
 use redox_desktop_shell::desktop;
 
 use orbclient::{Color, EventOption, Renderer, Window};
+use redox_desktop_shell::font5x7;
 
 struct OrbitalSurface<'a> {
     window: &'a mut Window,
-    font: orbfont::Font,
 }
 
 fn to_color(c: ShellColor) -> Color {
@@ -28,14 +28,32 @@ impl<'a> Surface for OrbitalSurface<'a> {
         if w <= 0 || h <= 0 {
             return;
         }
-        self.window.rect(x as u32, y as u32, w as u32, h as u32, to_color(color));
+        self.window.rect(x, y, w as u32, h as u32, to_color(color));
     }
 
+    /// Text is drawn from the shell's own 5x7 glyph table, one scaled rect per
+    /// lit pixel, so the chrome never depends on a font file being installed.
     fn text(&mut self, x: i32, y: i32, size: i32, color: ShellColor, text: &str) {
-        let img = self.font.render(text, size as f32);
-        self.window
-            .image(x as u32, y as u32, img.width(), img.height(), img.data());
-        let _ = color;
+        let scale = (size / font5x7::GLYPH_H).max(1);
+        let mut cx = x;
+        for ch in text.chars() {
+            if let Some(g) = font5x7::glyph(ch) {
+                for (row, bits) in g.iter().enumerate() {
+                    for col in 0..font5x7::GLYPH_W {
+                        if bits & (1 << (font5x7::GLYPH_W - 1 - col)) != 0 {
+                            self.window.rect(
+                                cx + col * scale,
+                                y + row as i32 * scale,
+                                scale as u32,
+                                scale as u32,
+                                to_color(color),
+                            );
+                        }
+                    }
+                }
+            }
+            cx += font5x7::ADVANCE * scale;
+        }
     }
 }
 
@@ -53,7 +71,6 @@ fn launch(path: &str) {
 fn main() {
     let mut window = Window::new(0, 0, 0, 0, "shell").expect("open shell window");
     window.set(to_color(theme::LIGHT.desktop_bg));
-    let font = orbfont::Font::find(None, None, None).expect("find a font");
 
     let mut view = ShellView::new(
         window.width() as i32,
@@ -65,7 +82,7 @@ fn main() {
 
     'outer: loop {
         if dirty {
-            let mut s = OrbitalSurface { window: &mut window, font: font.clone() };
+            let mut s = OrbitalSurface { window: &mut window };
             view.paint(&mut s);
             window.update();
             dirty = false;
@@ -75,7 +92,7 @@ fn main() {
             match event.to_option() {
                 EventOption::Mouse(mouse) => {
                     let (x, y) = (mouse.x, mouse.y);
-                    if !mouse.left {
+                    if mouse.buttons & 1 == 0 {
                         continue;
                     }
                     match view.taskbar.hit(x, y) {

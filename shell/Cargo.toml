@@ -4,11 +4,8 @@ version = "0.1.0"
 edition = "2021"
 description = "Taskbar, start menu and desktop icons for Redox's Orbital window server"
 license = "MIT"
-
 [lib]
 name = "redox_desktop_shell"
 path = "src/lib.rs"
-
 [dependencies]
 orbclient = "0.3"
-orbfont = "0.4"
