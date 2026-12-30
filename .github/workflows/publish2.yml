@@ -18,6 +18,14 @@ jobs:
         run: |
           echo 'progress = bar:force:noscroll' > /etc/wgetrc
           curl https://sh.rustup.rs -sSf | sh -s -- -y --default-toolchain stable --profile minimal
+      - name: install just
+        run: |
+          # cosmic-icons installs with a justfile; the container image has no just.
+          export PATH="$HOME/.cargo/bin:$PATH"
+          if command -v just >/dev/null 2>&1; then just --version; exit 0; fi
+          cargo install just --locked
+          just --version
+
       - name: route recipe sources to reachable GitHub mirrors
         run: |
           set -u
