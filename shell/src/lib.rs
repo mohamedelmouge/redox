@@ -6,6 +6,7 @@
 
 pub mod desktop;
 pub mod font5x7;
+pub mod glyphs;
 pub mod icons;
 pub mod panel;
 pub mod render;
