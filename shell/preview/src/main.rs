@@ -6,6 +6,7 @@
 
 #[path = "../../src/desktop.rs"] mod desktop;
 #[path = "../../src/font5x7.rs"] mod font5x7;
+#[path = "../../src/glyphs.rs"] mod glyphs;
 #[path = "../../src/icons.rs"] mod icons;
 #[path = "../../src/panel.rs"] mod panel;
 #[path = "../../src/render.rs"] mod render;
@@ -87,6 +88,13 @@ fn main() {
     // Exactly what main.rs builds at startup: the window list the scheme returns
     // today is empty, so there are no window buttons yet.
     let mut view = ShellView::new(w, h, &[], theme::Theme::Light);
+    // Same clock path the binary uses; TZ_OFFSET_MINUTES stands in for the
+    // image's /etc/tz_offset_minutes on the host.
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    view.clock = icons::hm_from_epoch(secs, icons::tz_offset_minutes());
 
     let mut buf = Buffer::new(w, h);
     view.paint(&mut buf);
