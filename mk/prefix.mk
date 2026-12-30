@@ -69,7 +69,7 @@ else
 	cp -r "$(PREFIX)/rust-install/lib/rustlib/$(HOST_TARGET)/lib/" "$@.partial/lib/rustlib/$(HOST_TARGET)/"
 	cd "$<" && \
 	export PATH="$(ROOT)/$@.partial/bin:$$PATH" && \
-	export LD_LIBRARY_PATH="$(ROOT)$(PREFIX)/clang-install/lib:$${LD_LIBRARY_PATH:-}" && \
+	export LD_LIBRARY_PATH="$(ROOT)/$(PREFIX)/clang-install/lib:$${LD_LIBRARY_PATH:-}" && \
 	export CARGO="env -u CARGO cargo" && \
 	$(MAKE) clean && \
 	$(MAKE) -j `$(NPROC)` all && \
