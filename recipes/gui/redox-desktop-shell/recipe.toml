@@ -1,0 +1,12 @@
+[source]
+# Built from the shell/ directory of this repository.
+path = "shell"
+
+[build]
+template = "cargo"
+dependencies = [
+    "orbclient",
+]
+
+[package]
+description = "Windows-style desktop shell for Orbital: taskbar, start menu, desktop icons"

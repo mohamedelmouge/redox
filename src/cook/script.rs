@@ -2,6 +2,20 @@
 // Look up redoxer env script if you want to see how they work.
 
 pub(crate) static SHARED_PRESCRIPT: &str = r#"
+# The uploaded toolchain tarballs carry no <target>-pkg-config wrapper, so build
+# scripts that resolve that name die with EACCES. Provide the name ourselves.
+if [ -n "${COOKBOOK_BUILD}" ] && [ -n "${COOKBOOK_SYSROOT}" ]; then
+    _pkgconf_shim="${COOKBOOK_BUILD}/pkgconfig-shim"
+    if mkdir -p "${_pkgconf_shim}" "${COOKBOOK_SYSROOT}/bin" 2>/dev/null; then
+        for _d in "${_pkgconf_shim}" "${COOKBOOK_SYSROOT}/bin"; do
+            printf '#!/bin/sh\nexec pkg-config "$@"\n' > "${_d}/x86_64-unknown-redox-pkg-config" 2>/dev/null || true
+            chmod 755 "${_d}/x86_64-unknown-redox-pkg-config" 2>/dev/null || true
+        done
+        export PATH="${_pkgconf_shim}:${PATH}"
+    fi
+fi
+export PKG_CONFIG=pkg-config
+export PKG_CONFIG_x86_64_unknown_redox=pkg-config
 # Build dynamically
 function DYNAMIC_INIT {
     case "${TARGET}" in
@@ -82,7 +96,7 @@ function DYNAMIC_STATIC_INIT {
 }
 
 function GNU_CONFIG_GET {
-  wget -O "$1" "https://gitlab.redox-os.org/redox-os/gnu-config/-/raw/master/config.sub?inline=false"
+  wget -O "$1" "https://raw.githubusercontent.com/redox-unofficial-mirrors/gnu-config/master/config.sub"
 }
 
 # This ensure REDOXER_RUSTFLAGS_KEY always available or fallback
@@ -135,7 +149,7 @@ if [ "${TARGET}" != "${COOKBOOK_HOST_TARGET}" ]
 then
     export PKG_CONFIG_ALLOW_CROSS=1
     export PKG_CONFIG_PATH=
-    export PKG_CONFIG_LIBDIR="${COOKBOOK_SYSROOT}/lib/pkgconfig"
+    export PKG_CONFIG_LIBDIR="${COOKBOOK_SYSROOT}/lib/pkgconfig:${COOKBOOK_SYSROOT}/share/pkgconfig"
     export PKG_CONFIG_SYSROOT_DIR="${COOKBOOK_SYSROOT}"
 fi
 

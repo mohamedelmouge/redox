@@ -1,0 +1,53 @@
+name: build-shell
+
+# Compiles just the shell crate for the redox target, in about a minute, so
+# shell/main.rs can be iterated without waiting on (or risking) a full image
+# build. Manual only.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  shell:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: redoxos/redox-base-x86_64
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: prebuilt cross toolchain
+        run: |
+          mkdir -p prefix/x86_64-unknown-redox
+          for f in clang-install gcc-install rust-install; do
+            url="https://github.com/mohamedelmouge/redox/releases/download/toolchain/$f.tar.gz"
+            curl -fL --retry 2 -o "/tmp/$f.tar.gz" "$url"
+            mkdir -p "prefix/x86_64-unknown-redox/$f"
+            tar xzf "/tmp/$f.tar.gz" -C "prefix/x86_64-unknown-redox/$f" --strip-components=1
+          done
+      - name: build the shell crate
+        run: |
+          set -x
+          PREFIX="$PWD/prefix/x86_64-unknown-redox"
+          export PATH="$PREFIX/rust-install/bin:$PREFIX/gcc-install/bin:$PREFIX/clang-install/bin:$PATH"
+          export CARGO_TARGET_X86_64_UNKNOWN_REDOX_LINKER="$PREFIX/gcc-install/bin/x86_64-unknown-redox-gcc"
+          export RUSTFLAGS="-L $PREFIX/x86_64-unknown-redox/lib"
+          # rustc from the tarball links against libLLVM shipped in clang-install
+          export LD_LIBRARY_PATH="$PREFIX/clang-install/lib:$PREFIX/rust-install/lib:${LD_LIBRARY_PATH:-}"
+          rustc --version
+          cargo --version
+          cargo build --manifest-path shell/Cargo.toml --target x86_64-unknown-redox --release
+      - name: host tests
+        run: |
+          # The toolchain PATH above is step-local, so this step needs its own
+          # host rustc. Prefer whatever the image ships, else install stable.
+          export PATH="$HOME/.cargo/bin:/usr/local/cargo/bin:$PATH"
+          if ! command -v rustc >/dev/null 2>&1; then
+            curl -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustc --version
+          rustc --edition 2021 --test shell/src/lib.rs -o /tmp/shell-tests && /tmp/shell-tests
