@@ -14,6 +14,7 @@ use redox_desktop_shell::desktop;
 
 use orbclient::{Color, EventOption, Renderer, Window};
 use redox_desktop_shell::font5x7;
+use redox_desktop_shell::icons;
 
 struct OrbitalSurface<'a> {
     window: &'a mut Window,
@@ -97,6 +98,13 @@ fn main() {
 
     'outer: loop {
         if dirty {
+            // Wall clock for the tray: the image sets the offset in
+            // /etc/tz_offset_minutes, and the shell carries no timezone database.
+            let secs = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            view.clock = icons::hm_from_epoch(secs, icons::tz_offset_minutes());
             let mut s = OrbitalSurface { window: &mut window };
             view.paint(&mut s);
             window.update();
