@@ -35,6 +35,8 @@ jobs:
           export PATH="$PREFIX/rust-install/bin:$PREFIX/gcc-install/bin:$PREFIX/clang-install/bin:$PATH"
           export CARGO_TARGET_X86_64_UNKNOWN_REDOX_LINKER="$PREFIX/gcc-install/bin/x86_64-unknown-redox-gcc"
           export RUSTFLAGS="-L $PREFIX/x86_64-unknown-redox/lib"
+          # rustc from the tarball links against libLLVM shipped in clang-install
+          export LD_LIBRARY_PATH="$PREFIX/clang-install/lib:$PREFIX/rust-install/lib:${LD_LIBRARY_PATH:-}"
           rustc --version
           cargo --version
           cargo build --manifest-path shell/Cargo.toml --target x86_64-unknown-redox --release
