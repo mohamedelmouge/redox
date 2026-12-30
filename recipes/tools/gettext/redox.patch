@@ -1,0 +1,69 @@
+diff -ruwN source/gettext-tools/gnulib-lib/getdtablesize.c source-new/gettext-tools/gnulib-lib/getdtablesize.c
+--- source/gettext-tools/gnulib-lib/getdtablesize.c	2016-06-11 06:59:58.000000000 -0600
++++ source-new/gettext-tools/gnulib-lib/getdtablesize.c	2019-01-05 08:45:36.015291070 -0700
+@@ -84,6 +84,14 @@
+   return dtablesize;
+ }
+
++#elif defined(__redox__)
++
++int
++getdtablesize (void)
++{
++  return INT_MAX;
++}
++
+ #else
+
+ # include <limits.h>
+diff -ruwN source/gettext-tools/gnulib-lib/spawni.c source-new/gettext-tools/gnulib-lib/spawni.c
+--- source/gettext-tools/gnulib-lib/spawni.c	2016-06-11 07:00:02.000000000 -0600
++++ source-new/gettext-tools/gnulib-lib/spawni.c	2019-01-05 08:55:44.661641522 -0700
+@@ -51,9 +51,9 @@
+ # include <local-setxid.h>
+ #else
+ # if !HAVE_SETEUID
+-#  define seteuid(id) setresuid (-1, id, -1)
++#  define seteuid(id) setreuid (-1, id)
+ # endif
+ # if !HAVE_SETEGID
+-#  define setegid(id) setresgid (-1, id, -1)
++#  define setegid(id) setregid (-1, id)
+ # endif
+ # define local_seteuid(id) seteuid (id)
+ # define local_setegid(id) setegid (id)
+diff -ruwN source/gettext-runtime/intl/gnulib-lib/getlocalename_l-unsafe.c source-new/gettext-runtime/intl/gnulib-lib/getlocalename_l-unsafe.c
+--- source/gettext-runtime/intl/gnulib-lib/getlocalename_l-unsafe.c	2026-08-10 17:43:00.000000000 +0000
++++ source-new/gettext-runtime/intl/gnulib-lib/getlocalename_l-unsafe.c	2026-11-24 12:02:05.008869887 +0000
+@@ -461,6 +461,8 @@
+       struct gl_locale_category_t *plc =
+         &locale->category[_gl_log2_lcmask_to_index (_gl_log2_lc_mask (category))];
+       return (struct string_with_storage) { plc->name, STORAGE_OBJECT };
++#elif defined(__redox__)
++      const char *name = NULL; /* need NL_LOCALE_NAME */
+ #elif __GLIBC__ >= 2 && !defined __UCLIBC__
+       /* Work around an incorrect definition of the _NL_LOCALE_NAME macro in
+          glibc < 2.12.
+diff -ruwN source/gettext-runtime/gnulib-lib/getlocalename_l-unsafe.c source-new/gettext-runtime/gnulib-lib/getlocalename_l-unsafe.c
+--- source/gettext-runtime/gnulib-lib/getlocalename_l-unsafe.c	2026-08-10 17:43:00.000000000 +0000
++++ source-new/gettext-runtime/gnulib-lib/getlocalename_l-unsafe.c	2026-11-24 12:02:05.008869887 +0000
+@@ -461,6 +461,8 @@
+       struct gl_locale_category_t *plc =
+         &locale->category[_gl_log2_lcmask_to_index (_gl_log2_lc_mask (category))];
+       return (struct string_with_storage) { plc->name, STORAGE_OBJECT };
++#elif defined(__redox__)
++      const char *name = NULL; /* need NL_LOCALE_NAME */
+ #elif __GLIBC__ >= 2 && !defined __UCLIBC__
+       /* Work around an incorrect definition of the _NL_LOCALE_NAME macro in
+          glibc < 2.12.
+--- source/gettext-tools/gnulib-lib/getlocalename_l-unsafe.c	2026-08-10 17:43:00.000000000 +0000
++++ source-new/gettext-tools/gnulib-lib/getlocalename_l-unsafe.c	2026-11-24 12:02:05.008869887 +0000
+@@ -461,6 +461,8 @@
+       struct gl_locale_category_t *plc =
+         &locale->category[_gl_log2_lcmask_to_index (_gl_log2_lc_mask (category))];
+       return (struct string_with_storage) { plc->name, STORAGE_OBJECT };
++#elif defined(__redox__)
++      const char *name = NULL; /* need NL_LOCALE_NAME */
+ #elif __GLIBC__ >= 2 && !defined __UCLIBC__
+       /* Work around an incorrect definition of the _NL_LOCALE_NAME macro in
+          glibc < 2.12.

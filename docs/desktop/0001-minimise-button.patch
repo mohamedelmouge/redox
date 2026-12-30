@@ -1,0 +1,73 @@
+diff --git a/src/scheme.rs b/src/scheme.rs
+index 6210516..0c9a4d0 100644
+--- a/src/scheme.rs
++++ b/src/scheme.rs
+@@ -1673,9 +1673,10 @@ impl OrbitalScheme {
+                     window.resizable && window.max_contains(self.cursor_x, self.cursor_y);
+                 let on_close_btn =
+                     !window.unclosable && window.close_contains(self.cursor_x, self.cursor_y);
++                let on_min_btn = window.min_contains(self.cursor_x, self.cursor_y);
+                 // pressed down
+                 if event.left && !self.cursor_left {
+-                    if !on_max_btn && !on_close_btn {
++                    if !on_max_btn && !on_close_btn && !on_min_btn {
+                         self.dragging = DragMode::Title(id, self.cursor_x, self.cursor_y);
+                     }
+                 }
+@@ -1683,6 +1684,16 @@ impl OrbitalScheme {
+                 if !event.left && self.cursor_left {
+                     if on_max_btn {
+                         Self::tile_window(&mut self.compositor, window, TilePosition::Maximized);
++                    } else if on_min_btn {
++                        // Minimise: hide the window and hand focus to the next one.
++                        if let Some(window) = self.windows.get_mut(&id) {
++                            self.compositor.schedule(window.rect());
++                            window.hidden = true;
++                        }
++                        self.focus(id, false);
++                        if let Some(next) = self.order.focused() {
++                            self.focus(next, true);
++                        }
+                     } else if on_close_btn {
+                         if let Some(window) = self.windows.get_mut(&id) {
+                             window.event(QuitEvent.to_event());
+diff --git a/src/window.rs b/src/window.rs
+index f6d7a7a..5114332 100644
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -182,6 +182,11 @@ impl Window {
+         !self.borderless && self.btn_contains(x, y, 1)
+     }
+ 
++    /// Hit test for the minimise button, the leftmost of the three title-bar buttons.
++    pub fn min_contains(&self, x: i32, y: i32) -> bool {
++        !self.borderless && self.resizable && self.btn_contains(x, y, 3)
++    }
++
+     fn btn_contains(&self, x: i32, y: i32, nth: u32) -> bool {
+         x >= self.x.saturating_add_unsigned(max(
+             6 * self.scale,
+@@ -241,6 +246,23 @@ impl Window {
+                 }
+             }
+ 
++            // Minimise glyph: a single bar, drawn rather than loaded from an image.
++            if self.resizable {
++                x = max(self.x + 6 * scale, self.x + self.iwidth() - 54 * scale);
++                if x + 54 * scale <= self.x + self.iwidth() {
++                    let glyph = Rect::new(
++                        x + 5 * scale,
++                        title_rect.top() + 14 * scale,
++                        8 * scale,
++                        2 * scale,
++                    );
++                    let glyph_intersect = rect.intersection(&glyph);
++                    if !glyph_intersect.is_empty() {
++                        display.rect(&glyph_intersect, Color::from(self.config.text_color));
++                    }
++                }
++            }
++
+             if self.resizable {
+                 x = max(self.x + 6, self.x + self.iwidth() - 36 * scale);
+                 if x + 36 * scale <= self.x + self.iwidth() {

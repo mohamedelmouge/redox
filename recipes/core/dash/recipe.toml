@@ -1,0 +1,12 @@
+[package]
+description = "Standard POSIX shell, compatible with sh"
+
+[source]
+tar = "http://gondor.apana.org.au/~herbert/dash/files/dash-0.5.13.6.tar.gz"
+blake3 = "ef59d5988dbc441316e807451f02f354994e7b497008c7bea46d9dcbf2c358c5"
+patches = [
+    "redox.patch"
+]
+
+[build]
+template = "configure"

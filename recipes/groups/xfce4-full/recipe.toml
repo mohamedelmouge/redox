@@ -1,0 +1,11 @@
+[package]
+dependencies = [
+    "xfdashboard",
+    "xfce4-power-manager",
+    "xfce4-screenshooter",
+    "xfce4-session",
+    "xfdesktop",
+    "xfwm4",
+    "xfce4-common",
+]
+description = "Standard components for X11 XFCE4 desktop"

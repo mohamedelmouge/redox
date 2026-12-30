@@ -1,0 +1,15 @@
+[package]
+dependencies = [
+    "mousepad",
+    "parole",
+    "ristretto",
+    "thunar",
+    "tumbler",
+    "xfconf",
+    "xfce4-appfinder",
+    "xfce4-notifyd",
+    "xfce4-panel",
+    "xfce4-settings",
+    "xfce4-terminal",
+]
+description = "Minimal rootless components for X11-based XFCE4 desktop"
