@@ -53,6 +53,15 @@ jobs:
       - name: make desktop
         run: |
           export PATH="$HOME/.cargo/bin:$PATH"
+          # The uploaded toolchain tarballs carry no <target>-pkg-config wrapper, so
+          # build scripts that probe pkg-config fail with EACCES on that name. Point
+          # pkg-config at the host binary; cookbook already exports PKG_CONFIG_LIBDIR
+          # and PKG_CONFIG_SYSROOT_DIR for the target sysroot, so cross flags are right.
+          if ! command -v pkg-config >/dev/null 2>&1; then
+            apt-get update -qq && apt-get install -y -qq pkg-config
+          fi
+          export PKG_CONFIG=pkg-config
+          pkg-config --version || true
           export PODMAN_BUILD=0 SKIP_CHECK_TOOLS=1 REPO_BINARY=0 FSTOOLS_NO_MOUNT=1 COOKBOOK_VERBOSE=false
           make desktop IMG_TAG=ci
       - name: list images
