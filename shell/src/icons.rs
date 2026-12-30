@@ -21,6 +21,27 @@ pub fn icon_grid(area: Rect, count: usize, cell_w: i32, cell_h: i32, pad_x: i32,
     out
 }
 
+/// Wall-clock hour and minute from a Unix timestamp and a UTC offset in minutes.
+pub fn hm_from_epoch(secs: u64, offset_minutes: i32) -> (u8, u8) {
+    let mins = ((secs / 60) as i64 + offset_minutes as i64).rem_euclid(24 * 60);
+    ((mins / 60) as u8, (mins % 60) as u8)
+}
+
+/// Minutes east of UTC for the clock: `TZ_OFFSET_MINUTES` if the environment
+/// sets it, else `/etc/tz_offset_minutes`, else 0. A full timezone database is
+/// not something the shell carries, so daylight saving is the image's problem.
+pub fn tz_offset_minutes() -> i32 {
+    if let Ok(v) = std::env::var("TZ_OFFSET_MINUTES") {
+        if let Ok(n) = v.trim().parse() {
+            return n;
+        }
+    }
+    std::fs::read_to_string("/etc/tz_offset_minutes")
+        .ok()
+        .and_then(|s| s.trim().parse().ok())
+        .unwrap_or(0)
+}
+
 /// Taskbar clock text, 24-hour, zero padded, optionally with seconds.
 pub fn clock_text(hours: u8, minutes: u8, seconds: u8, show_seconds: bool) -> String {
     if show_seconds {
@@ -66,6 +87,14 @@ mod tests {
         for c in &cells {
             assert!(c.right() <= area.right() && c.bottom() <= area.bottom());
         }
+    }
+
+    #[test]
+    fn clock_follows_the_offset() {
+        // 2026-12-31T00:00:00Z is 02:00 at UTC+2.
+        assert_eq!(hm_from_epoch(1_798_675_200, 0), (0, 0));
+        assert_eq!(hm_from_epoch(1_798_675_200, 120), (2, 0));
+        assert_eq!(hm_from_epoch(1_798_675_200, -60), (23, 0));
     }
 
     #[test]
