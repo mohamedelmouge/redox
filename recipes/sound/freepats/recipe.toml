@@ -2,7 +2,7 @@
 description = "Set of sound fonts for use in audio synths, from GNU"
 
 [source]
-git = "https://gitlab.redox-os.org/redox-os/freepats.git"
+git = "https://github.com/redox-unofficial-mirrors/freepats.git"
 
 [build]
 template = "custom"

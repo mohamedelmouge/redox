@@ -2,7 +2,7 @@
 description = "GDB server for remote debugging"
 
 [source]
-git = "https://gitlab.redox-os.org/redox-os/gdbserver.git"
+git = "https://github.com/redox-unofficial-mirrors/gdbserver.git"
 
 [build]
 template = "cargo"

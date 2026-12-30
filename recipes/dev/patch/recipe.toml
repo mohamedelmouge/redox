@@ -9,7 +9,7 @@ patches = [
     "02_renameat2.patch",
 ]
 script = """
-wget -O build-aux/config.sub "https://gitlab.redox-os.org/redox-os/gnu-config/-/raw/master/config.sub?inline=false"
+wget -O build-aux/config.sub "https://raw.githubusercontent.com/redox-unofficial-mirrors/gnu-config/master/config.sub?inline=false"
 autoreconf
 """
 

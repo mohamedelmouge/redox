@@ -1,9 +1,9 @@
 [source]
-git = "https://gitlab.redox-os.org/redox-os/timidity.git"
+git = "https://github.com/redox-unofficial-mirrors/timidity.git"
 branch = "redox"
 script = """
 autoreconf -f -i
-wget -O autoconf/config.sub "https://gitlab.redox-os.org/redox-os/gnu-config/-/raw/master/config.sub?inline=false"
+wget -O autoconf/config.sub "https://raw.githubusercontent.com/redox-unofficial-mirrors/gnu-config/master/config.sub?inline=false"
 """
 
 [build]

@@ -2,7 +2,7 @@
 description = "Simple Minecraft clone implemented on Piston engine"
 
 [source]
-git = "https://gitlab.redox-os.org/redox-os/hematite.git"
+git = "https://github.com/redox-unofficial-mirrors/hematite.git"
 branch = "redox"
 upstream = "https://github.com/PistonDevelopers/hematite.git"
 

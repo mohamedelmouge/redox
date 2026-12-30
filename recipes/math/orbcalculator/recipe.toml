@@ -2,7 +2,7 @@
 description = "Basic Redox graphical calculator"
 
 [source]
-git = "https://gitlab.redox-os.org/redox-os/orbcalculator.git"
+git = "https://github.com/redox-unofficial-mirrors/orbcalculator.git"
 
 [build]
 template = "cargo"

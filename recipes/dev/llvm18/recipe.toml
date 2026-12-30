@@ -2,7 +2,7 @@
 description = "LLVM 18.x libraries and tools"
 
 [source]
-git = "https://gitlab.redox-os.org/redox-os/llvm-project.git"
+git = "https://github.com/redox-unofficial-mirrors/llvm-project.git"
 upstream = "https://github.com/rust-lang/llvm-project.git"
 branch = "redox-2024-05-11"
 shallow_clone = true

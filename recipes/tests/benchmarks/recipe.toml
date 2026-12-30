@@ -1,5 +1,5 @@
 [source]
-git = "https://gitlab.redox-os.org/redox-os/benchmarks"
+git = "https://github.com/redox-unofficial-mirrors/benchmarks"
 shallow_clone = true
 [build]
 template = "custom"
