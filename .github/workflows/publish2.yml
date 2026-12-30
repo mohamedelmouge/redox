@@ -24,7 +24,7 @@ jobs:
           # ships neither, and a missing tool there aborts the cook with no output.
           export DEBIAN_FRONTEND=noninteractive
           apt-get update -qq || true
-          apt-get install -y -qq autoconf automake libtool gettext pkg-config m4 || true
+          apt-get install -y -qq autoconf automake libtool gettext pkg-config m4 shared-mime-info itstool meson ninja-build python3 || true
           for t in autoconf automake libtoolize autoreconf pkg-config; do
             printf '%s -> ' "$t"; command -v "$t" || echo MISSING
           done
@@ -81,7 +81,7 @@ jobs:
           fi
           export PKG_CONFIG=pkg-config
           pkg-config --version || true
-          export PODMAN_BUILD=0 SKIP_CHECK_TOOLS=1 REPO_BINARY=0 FSTOOLS_NO_MOUNT=1 COOKBOOK_VERBOSE=false
+          export PODMAN_BUILD=0 SKIP_CHECK_TOOLS=1 REPO_BINARY=0 FSTOOLS_NO_MOUNT=1 COOKBOOK_VERBOSE=true
           make desktop IMG_TAG=ci
       - name: list images
         run: ls -la build/x86_64/desktop/ || ls -la build/
