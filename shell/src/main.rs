@@ -79,6 +79,8 @@ fn main() {
         theme::Theme::Light,
     );
     let mut dirty = true;
+    let mut pointer = (0i32, 0i32);
+    let mut left_down = false;
 
     'outer: loop {
         if dirty {
@@ -91,10 +93,17 @@ fn main() {
         for event in window.events() {
             match event.to_option() {
                 EventOption::Mouse(mouse) => {
-                    let (x, y) = (mouse.x, mouse.y);
-                    if mouse.buttons & 1 == 0 {
+                    pointer = (mouse.x, mouse.y);
+                }
+                EventOption::Button(button) => {
+                    // A click is a left press: orbclient reports position and
+                    // button state as separate events.
+                    let was_down = left_down;
+                    left_down = button.left;
+                    if !left_down || was_down {
                         continue;
                     }
+                    let (x, y) = pointer;
                     match view.taskbar.hit(x, y) {
                         TaskbarHit::Start => {
                             view.menu_open = !view.menu_open;
