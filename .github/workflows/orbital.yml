@@ -68,8 +68,11 @@ jobs:
           # base's lock from the same day pins libredox 0.1.11 and libc 0.2.19x;
           # resolving today gives libredox 0.1.25 against a newer redox_syscall,
           # whose error types base's code does not match.
-          cargo update -p libredox --precise 0.1.11
-          cargo update -p libc --precise 0.2.192
+          # Start from base's own lock so every crate lands on the version
+          # that shipped with the image, not the newest 2026 patch.
+          cp /tmp/src/base-cad42ae3010c/Cargo.lock Cargo.lock
+          cargo update -p libredox --precise 0.1.11 || true
+          cargo update -p libc --precise 0.2.192 || true
           cargo build --target x86_64-unknown-redox --release
       - uses: actions/upload-artifact@v4
         if: always()
