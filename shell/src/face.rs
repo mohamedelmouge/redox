@@ -34,7 +34,10 @@ pub struct Face {
 
 /// Font files the image already carries, best first. The first one that parses
 /// wins; a shell with none of them falls back to the bitmap table.
-pub const IMAGE_FONTS: [&str; 3] = [
+pub const IMAGE_FONTS: [&str; 4] = [
+    // Selawik is Microsoft's open replacement for Segoe UI, drawn to the same
+    // metrics; it is the closest free face to what Windows ships.
+    "/usr/share/fonts/selawik.ttf",
     "/usr/share/fonts/Sans/Fira/Regular.ttf",
     "/usr/share/fonts/Sans/Fira/Medium.ttf",
     "/usr/share/fonts/Mono/Fira/Regular.ttf",
