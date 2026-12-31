@@ -12,7 +12,10 @@ use redox_desktop_shell::taskbar::TaskbarHit;
 use redox_desktop_shell::theme;
 use redox_desktop_shell::desktop;
 
-use orbclient::{Color, EventOption, Renderer, Window, WindowFlag, K_BKSP, K_DOWN, K_ENTER, K_ESC, K_F1, K_SUPER, K_UP};
+use orbclient::{
+    Color, EventOption, Renderer, Window, WindowFlag, K_0, K_A, K_BKSP, K_DOWN, K_ENTER, K_ESC,
+    K_F1, K_SUPER, K_UP,
+};
 use redox_desktop_shell::font5x7;
 
 struct OrbitalSurface<'a> {
@@ -128,6 +131,34 @@ fn wall_clock() -> (u8, u8) {
     let day = 24 * 60;
     let local = minutes.rem_euclid(day) as u64;
     ((local / 60) as u8, (local % 60) as u8)
+}
+
+/// The letter or digit a scancode types, when it is one. The window server does
+/// not always fill in the character for a key, so the shell reads the scancode
+/// itself; letters come out lower case.
+fn typed_char(scancode: u8) -> Option<char> {
+    const LETTERS: [char; 26] = [
+        'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r',
+        's', 't', 'u', 'v', 'w', 'x', 'y', 'z',
+    ];
+    // orbclient numbers the letter keys in alphabet order from K_A.
+    for (i, ch) in LETTERS.iter().enumerate() {
+        if scancode == K_A + i as u8 {
+            return Some(*ch);
+        }
+    }
+    // The digit row is not contiguous, so it is spelled out.
+    const DIGITS: [(u8, char); 10] = [
+        (0x0B, '0'), (0x02, '1'), (0x03, '2'), (0x04, '3'), (0x05, '4'),
+        (0x06, '5'), (0x07, '6'), (0x08, '7'), (0x09, '8'), (0x0A, '9'),
+    ];
+    let _ = K_0;
+    for (code, ch) in DIGITS {
+        if scancode == code {
+            return Some(ch);
+        }
+    }
+    None
 }
 
 fn launch(path: &str) {
@@ -279,11 +310,19 @@ fn main() {
                             dirty = true;
                         }
                         _ => {
-                            // Any other key that carries a printable character
-                            // goes into the search field while the menu is up.
-                            if view.menu_open && key.character.is_ascii_graphic() {
-                                view.menu_type(key.character);
-                                dirty = true;
+                            // While the menu is up, a letter or digit goes into
+                            // the search field. The scancode is the reliable
+                            // source: `character` is not always filled in.
+                            if view.menu_open {
+                                let ch = if key.character.is_ascii_graphic() {
+                                    Some(key.character)
+                                } else {
+                                    typed_char(key.scancode)
+                                };
+                                if let Some(ch) = ch {
+                                    view.menu_type(ch);
+                                    dirty = true;
+                                }
                             }
                         }
                     }
