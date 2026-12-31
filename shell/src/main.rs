@@ -75,7 +75,14 @@ fn fallback() {
 }
 
 fn main() {
-    let mut window = match Window::new(0, 0, 0, 0, "shell") {
+    // orbclient maps the window buffer inside Window::new, so a zero-sized
+    // window asks for a zero-length mapping and the kernel refuses it
+    // (EINVAL). Ask the display for its size first.
+    let (screen_w, screen_h) = match orbclient::get_display_size() {
+        Ok((w, h)) if w > 0 && h > 0 => (w, h),
+        _ => (1024, 768),
+    };
+    let mut window = match Window::new(0, 0, screen_w, screen_h, "shell") {
         Some(w) => w,
         None => {
             eprintln!("redox-desktop-shell: could not open a window, starting the launcher");
