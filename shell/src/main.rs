@@ -238,6 +238,7 @@ fn main() {
         theme::Theme::Light,
     );
     let mut dirty = true;
+    let mut font_reported = false;
     let mut pointer = (0i32, 0i32);
     let mut left_down = false;
     let mut shown_clock = (0u8, 0u8);
@@ -255,6 +256,17 @@ fn main() {
         if dirty {
             let mut s = OrbitalSurface { window: &mut window, face: face.as_ref() };
             view.paint(&mut s);
+            if !font_reported {
+                font_reported = true;
+                if let Some(f) = face.as_ref() {
+                    eprintln!(
+                        "redox-desktop-shell: font resident {} bytes, glyph cache {} bytes in {} glyphs",
+                        f.data_len(),
+                        f.cache_len(),
+                        f.cache_count()
+                    );
+                }
+            }
             window.update();
             dirty = false;
         }

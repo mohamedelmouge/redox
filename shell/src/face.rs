@@ -30,6 +30,9 @@ pub struct Face {
     font: Font<'static>,
     glyphs: RefCell<HashMap<(char, i32), Rc<Glyph>>>,
     ascents: RefCell<HashMap<i32, i32>>,
+    /// Size of the font file this face was built from, kept so the shell can
+    /// say what the face actually costs it.
+    data_len: usize,
 }
 
 /// Font files the image already carries, best first. The first one that parses
@@ -45,12 +48,30 @@ pub const IMAGE_FONTS: [&str; 4] = [
 
 impl Face {
     pub fn from_bytes(data: Vec<u8>) -> Option<Face> {
+        let data_len = data.len();
         let font = Font::try_from_vec(data)?;
         Some(Face {
             font,
             glyphs: RefCell::new(HashMap::new()),
             ascents: RefCell::new(HashMap::new()),
+            data_len,
         })
+    }
+
+    /// Bytes of font file held in memory.
+    pub fn data_len(&self) -> usize {
+        self.data_len
+    }
+
+    /// Bytes of rasterized glyph coverage cached so far. Grows with the number
+    /// of distinct characters drawn at each size, then stops.
+    pub fn cache_len(&self) -> usize {
+        self.glyphs.borrow().values().map(|g| g.cov.len()).sum()
+    }
+
+    /// Distinct glyphs cached, for the same line of accounting.
+    pub fn cache_count(&self) -> usize {
+        self.glyphs.borrow().len()
     }
 
     pub fn from_path(path: &str) -> Option<Face> {
