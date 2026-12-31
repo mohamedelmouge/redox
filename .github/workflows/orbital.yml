@@ -1,9 +1,9 @@
 name: build-orbital
 
-# Builds the window server from the source the 2025-12-25 image was made from,
-# so a patched orbital (minimise button, window list) can be dropped into that
-# image. The git dependencies that point at gitlab are redirected to the
-# GitHub mirror tarballs, because gitlab answers 403 to CI runners.
+# Builds the window server from the 2026 sources, the same vintage as the
+# orbital binary in the image we boot. The two dependencies that point at
+# gitlab are redirected to the GitHub mirror tarballs, because gitlab answers
+# 403 to CI runners.
 on:
   workflow_dispatch:
 permissions:
@@ -29,11 +29,11 @@ jobs:
             mkdir -p "prefix/x86_64-unknown-redox/$f"
             tar xzf "/tmp/$f.tar.gz" -C "prefix/x86_64-unknown-redox/$f" --strip-components=1
           done
-      - name: sources at the image's vintage
+      - name: sources
         run: |
           set -e
-          curl -fL -o /tmp/orbital.tgz https://codeload.github.com/redox-unofficial-mirrors/orbital/tar.gz/22120afd4988
-          curl -fL -o /tmp/base.tgz https://codeload.github.com/redox-unofficial-mirrors/base/tar.gz/cad42ae3010c
+          curl -fL -o /tmp/orbital.tgz https://codeload.github.com/redox-unofficial-mirrors/orbital/tar.gz/5dd55e2b97
+          curl -fL -o /tmp/base.tgz https://codeload.github.com/redox-unofficial-mirrors/base/tar.gz/3f3e9c80aca7
           mkdir -p /tmp/src
           tar xzf /tmp/orbital.tgz -C /tmp/src
           tar xzf /tmp/base.tgz -C /tmp/src
@@ -41,15 +41,11 @@ jobs:
       - name: point the git dependencies at the mirror sources
         run: |
           set -e
-          f=/tmp/src/orbital-22120afd4988/Cargo.toml
-          # orbital declares inputd and graphics-ipc but its source at this
-          # commit uses neither (grep for 'inputd::' and 'graphics_ipc::' comes
-          # back empty). Dropping them removes the gitlab fetch and, more
-          # importantly, the second redox-scheme in the graph: inputd pulls
-          # 0.8.3, which needs a libredox the 0.6 line cannot compile against.
-          sed -i '/graphics-ipc = { git = "https:\/\/gitlab.redox-os.org\/redox-os\/base.git" }/d' $f
-          sed -i '/^inputd = { git = "https:\/\/gitlab.redox-os.org\/redox-os\/base.git" }/d' $f
-          grep -n 'graphics-ipc\|inputd\|redox-scheme\|libredox' $f
+          f=/tmp/src/orbital-5dd55e2b97/Cargo.toml
+          b=/tmp/src/base-3f3e9c80aca7
+          sed -i "s|graphics-ipc = { git = \"https://gitlab.redox-os.org/redox-os/base.git\" }|graphics-ipc = { path = \"$b/drivers/graphics/graphics-ipc\" }|" $f
+          sed -i "s|inputd = { git = \"https://gitlab.redox-os.org/redox-os/base.git\" }|inputd = { path = \"$b/drivers/inputd\" }|" $f
+          grep -n 'graphics-ipc\|inputd' $f
       - name: build orbital for the redox target
         run: |
           set -x
@@ -58,36 +54,11 @@ jobs:
           export CARGO_TARGET_X86_64_UNKNOWN_REDOX_LINKER="$PREFIX/gcc-install/bin/x86_64-unknown-redox-gcc"
           export RUSTFLAGS="-L $PREFIX/x86_64-unknown-redox/lib"
           export LD_LIBRARY_PATH="$PREFIX/clang-install/lib:$PREFIX/rust-install/lib:${LD_LIBRARY_PATH:-}"
-          cd /tmp/src/orbital-22120afd4988
-          # The 2025 tree did not build against crates.io releases: base's own
-          # lock points rustix and drm at forks. Patch the same sources in, so
-          # the 2025 orbital compiles against the API it was written for.
-          cat >> Cargo.toml <<'TOML'
-
-          [patch.crates-io]
-          rustix = { git = "https://github.com/jackpot51/rustix.git", branch = "redox-ioctl" }
-          drm = { git = "https://github.com/Smithay/drm-rs.git", rev = "c51297961755fa9eb3941fdd60bf2b69979cb403" }
-          drm-ffi = { git = "https://github.com/Smithay/drm-rs.git", rev = "c51297961755fa9eb3941fdd60bf2b69979cb403" }
-          drm-sys = { git = "https://github.com/Smithay/drm-rs.git", rev = "c51297961755fa9eb3941fdd60bf2b69979cb403" }
-          TOML
-          # base's lock from the same day pins libredox 0.1.11 and libc 0.2.19x;
-          # resolving today gives libredox 0.1.25 against a newer redox_syscall,
-          # whose error types base's code does not match.
-          # Start from base's own lock so every crate lands on the version
-          # that shipped with the image, not the newest 2026 patch.
-          cargo update -p libredox --precise 0.1.10 || true
-          cargo update -p libc --precise 0.2.192 || true
-          # orbclient 0.3.55 (May 2026) added methods to the Renderer trait that
-          # orbimage 0.1.17 (2019) does not implement. 0.3.49 is the release the
-          # 2025 image was built with.
-          cargo update -p orbclient --precise 0.3.49
-          # redox-scheme 0.6.2 (a later patch of the 0.6 line) converts through
-          # libredox error types that libredox 0.1.11 does not have.
-          cargo update -p redox-scheme@0.6.2 --precise 0.6.1 || true
+          cd /tmp/src/orbital-5dd55e2b97
           cargo build --target x86_64-unknown-redox --release
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: orbital
-          path: /tmp/src/orbital-22120afd4988/target/x86_64-unknown-redox/release/orbital
+          path: /tmp/src/orbital-5dd55e2b97/target/x86_64-unknown-redox/release/orbital
           if-no-files-found: warn
