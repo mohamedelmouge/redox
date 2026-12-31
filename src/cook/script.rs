@@ -13,6 +13,14 @@ if [ -n "${COOKBOOK_BUILD}" ] && [ -n "${COOKBOOK_SYSROOT}" ]; then
 fi
 export PKG_CONFIG=pkg-config
 export PKG_CONFIG_x86_64_unknown_redox=pkg-config
+# The cross toolchain lives beside the sysroot, not inside it, so the cross gcc and
+# rustc's LLVM library have to be added by hand or every link step fails with
+# "linker `x86_64-unknown-redox-gcc` not found".
+if [ -n "${COOKBOOK_SYSROOT}" ]; then
+    _tc="$(dirname "${COOKBOOK_SYSROOT}")"
+    [ -d "${_tc}/gcc-install/bin" ] && export PATH="${_tc}/gcc-install/bin:${PATH}"
+    [ -d "${_tc}/clang-install/lib" ] && export LD_LIBRARY_PATH="${_tc}/clang-install/lib:${LD_LIBRARY_PATH:-}"
+fi
 # Build dynamically
 function DYNAMIC_INIT {
     COOKBOOK_AUTORECONF="autoreconf"
