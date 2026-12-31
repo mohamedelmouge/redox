@@ -19,9 +19,9 @@ pub struct ShellView {
     pub clock: (u8, u8),
     /// Which menu entry the keyboard is on, when the menu is open.
     pub menu_selected: Option<usize>,
-    /// Last scancode the window received, shown in the panel. Diagnostic while
-    /// the keyboard path is being proven on a real image.
-    pub last_key: Option<u8>,
+    /// The last few scancodes the window received, shown in the panel.
+    /// Diagnostic while the keyboard path is being proven on a real image.
+    pub last_keys: Vec<u8>,
 }
 
 /// One mark per desktop icon, drawn from rectangles so the shell needs no image
@@ -91,7 +91,7 @@ impl ShellView {
             desktop: DesktopState::default(),
             clock: (0, 0),
             menu_selected: None,
-            last_key: None,
+            last_keys: Vec::new(),
         }
     }
 
@@ -142,9 +142,14 @@ impl ShellView {
         }
 
         s.rect(self.taskbar.tray.x, self.taskbar.tray.y, self.taskbar.tray.w, self.taskbar.tray.h, p.surface);
-        if let Some(code) = self.last_key {
-            let label = format!("{:02X}", code);
-            s.text(self.taskbar.tray.x + 4, self.taskbar.tray.y + 7, 13, p.text_muted, &label);
+        if !self.last_keys.is_empty() {
+            let label = self
+                .last_keys
+                .iter()
+                .map(|c| format!("{:02X}", c))
+                .collect::<Vec<_>>()
+                .join(" ");
+            s.text(self.taskbar.tray.x + 2, self.taskbar.tray.y + 7, 13, p.text_muted, &label);
         }
         let (hh, mm) = self.clock;
         s.text(self.taskbar.clock.x + 4, self.taskbar.clock.y + 7, 13, p.text, &format!("{:02}:{:02}", hh, mm));

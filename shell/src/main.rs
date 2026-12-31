@@ -193,7 +193,10 @@ fn main() {
                     if !key.pressed {
                         continue;
                     }
-                    view.last_key = Some(key.scancode);
+                    view.last_keys.push(key.scancode);
+                    if view.last_keys.len() > 4 {
+                        view.last_keys.remove(0);
+                    }
                     dirty = true;
                     match key.scancode {
                         K_SUPER => {
