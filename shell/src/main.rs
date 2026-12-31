@@ -12,7 +12,7 @@ use redox_desktop_shell::taskbar::TaskbarHit;
 use redox_desktop_shell::theme;
 use redox_desktop_shell::desktop;
 
-use orbclient::{Color, EventOption, Renderer, Window, K_DOWN, K_ENTER, K_ESC, K_SUPER, K_UP};
+use orbclient::{Color, EventOption, Renderer, Window, WindowFlag, K_DOWN, K_ENTER, K_ESC, K_SUPER, K_UP};
 use redox_desktop_shell::font5x7;
 
 struct OrbitalSurface<'a> {
@@ -100,7 +100,9 @@ fn main() {
         Ok((w, h)) if w > 0 && h > 0 => (w, h),
         _ => (1024, 768),
     };
-    let mut window = match Window::new(0, 0, screen_w, screen_h, "shell") {
+    // Ask to be the front window: without a window manager nothing else hands
+    // the desktop window keyboard focus, and an unfocused window gets no keys.
+    let mut window = match Window::new_flags(0, 0, screen_w, screen_h, "shell", &[WindowFlag::Front]) {
         Some(w) => w,
         None => {
             eprintln!("redox-desktop-shell: could not open a window, starting the launcher");
