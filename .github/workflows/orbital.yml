@@ -54,11 +54,20 @@ jobs:
           export RUSTFLAGS="-L $PREFIX/x86_64-unknown-redox/lib"
           export LD_LIBRARY_PATH="$PREFIX/clang-install/lib:$PREFIX/rust-install/lib:${LD_LIBRARY_PATH:-}"
           cd /tmp/src/orbital-22120afd4988
-          # Resolving today gives today's crates, and the 2025 sources do not
-          # compile against them (libc dropped a constant, drm-ffi and rustix
-          # moved on). base ships the lock file from the same day, so seed the
-          # build with it and let cargo add only what orbital needs on top.
-          cp /tmp/src/base-cad42ae3010c/Cargo.lock Cargo.lock
+          # The 2025 tree did not build against crates.io releases: base's own
+          # lock points rustix and drm at forks. Patch the same sources in, so
+          # the 2025 orbital compiles against the API it was written for.
+          cat >> Cargo.toml <<'TOML'
+
+          [patch.crates-io]
+          rustix = { git = "https://github.com/jackpot51/rustix.git", branch = "redox-ioctl" }
+          drm = { git = "https://github.com/Smithay/drm-rs.git", rev = "c51297961755fa9eb3941fdd60bf2b69979cb403" }
+          drm-ffi = { git = "https://github.com/Smithay/drm-rs.git", rev = "c51297961755fa9eb3941fdd60bf2b69979cb403" }
+          drm-sys = { git = "https://github.com/Smithay/drm-rs.git", rev = "c51297961755fa9eb3941fdd60bf2b69979cb403" }
+          TOML
+          # libredox re-exports libc::RENAME_NOREPLACE, which libc only defines
+          # for redox from 0.2.18x on.
+          cargo update -p libc --precise 0.2.192
           cargo build --target x86_64-unknown-redox --release
       - uses: actions/upload-artifact@v4
         if: always()
