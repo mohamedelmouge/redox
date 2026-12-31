@@ -26,8 +26,8 @@ Apply from the orbital source root with: patch -p1 < orbital-minimise.patch
 +                let bar = Rect::new(
 +                    x + 5 * scale,
 +                    title_rect.top() + 13 * scale,
-+                    8 * scale,
-+                    2 * scale,
++                    (8 * scale) as u32,
++                    (2 * scale) as u32,
 +                );
 +                let bar_intersect = rect.intersection(&bar);
 +                if !bar_intersect.is_empty() {
