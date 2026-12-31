@@ -58,6 +58,7 @@ jobs:
           # The minimise button, and the window-list work that follows it, live
           # in this patch so the source stays reviewable next to its diff.
           patch -p1 < "$GITHUB_WORKSPACE/docs/desktop/patches/orbital-minimise.patch"
+          patch -p1 < "$GITHUB_WORKSPACE/docs/desktop/patches/orbital-window-list.patch"
           # Start from base's lock: it pins libc to crates.io (whose redox
           # module has UTIME_NOW/UTIME_OMIT that libredox re-exports) and
           # libredox to 0.1.25. Its orbclient entry points at a git checkout,

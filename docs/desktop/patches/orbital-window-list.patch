@@ -1,0 +1,117 @@
+Read-only window list for the 2026 orbital (mirror commit a6132b1c2a).
+Apply after orbital-minimise.patch, from the orbital source root: patch -p1 < orbital-window-list.patch
+--- a/src/scheme.rs
++++ b/src/scheme.rs
+@@ -488,6 +488,28 @@
+     }
+ 
+     /// Called to flush a window. It's usually a good idea to redraw here.
++    /// A read-only listing of the windows, so a tool with no pointer can see
++    /// what is on the screen. One window per line, in focus order:
++    /// `<id> <x> <y> <w> <h> <hidden 0|1> <title>`
++    pub fn window_list(&self) -> String {
++        let mut out = String::new();
++        for id in self.order.focus_order() {
++            if let Some(window) = self.windows.get(&id) {
++                out.push_str(&format!(
++                    "{} {} {} {} {} {} {}\n",
++                    id.0,
++                    window.x,
++                    window.y,
++                    window.w,
++                    window.h,
++                    if window.hidden { 1 } else { 0 },
++                    window.title
++                ));
++            }
++        }
++        out
++    }
++
+     pub fn handle_window_sync(&mut self, id: WindowId, damages: Option<Vec<Rect>>) -> Result<()> {
+         let window = self.windows.get_mut(&id).ok_or(Error::new(EBADF))?;
+         window.handle_window_sync(&damages);
+--- a/src/core.rs
++++ b/src/core.rs
+@@ -57,6 +57,7 @@
+     DisplaySize(usize),
+     Window(WindowId),
+     Clipboard(WindowId),
++    WindowList,
+ }
+ 
+ pub struct Orbital {
+@@ -322,6 +323,18 @@
+             });
+         }
+ 
++        // A read-only listing of the windows. Kept as a separate open path so
++        // that opening a window keeps its existing meaning.
++        if path == "list" || path == "window-list" {
++            let new_id = self.next_id;
++            self.handles.insert(new_id, Handle::WindowList);
++            self.next_id += 1;
++            return Ok(OpenResult::ThisScheme {
++                number: new_id,
++                flags: NewFdFlags::empty(),
++            });
++        }
++
+         let mut parts = path.split('/');
+ 
+         let path_first_char = path.chars().nth(0).unwrap_or('\0');
+@@ -382,11 +395,24 @@
+         let Some(handle) = self.handles.get(&id) else {
+             return Err(syscall::Error::new(EBADF));
+         };
++        if matches!(*handle, Handle::WindowList) {
++            let text = self.handler.window_list();
++            let bytes = text.as_bytes();
++            let offset = offset as usize;
++            if offset >= bytes.len() {
++                return Ok(0);
++            }
++            let n = (bytes.len() - offset).min(buf.len());
++            buf[..n].copy_from_slice(&bytes[offset..offset + n]);
++            return Ok(n);
++        }
+         //TODO: implement better clipboard mechanism
+         let id = match *handle {
+             Handle::Clipboard(id) => return self.handler.handle_clipboard_read(id, offset, buf),
+             Handle::Window(id) => id,
+-            Handle::SchemeRoot | Handle::DisplaySize(_) => return Err(syscall::Error::new(EBADF)),
++            Handle::WindowList | Handle::SchemeRoot | Handle::DisplaySize(_) => {
++                return Err(syscall::Error::new(EBADF))
++            }
+         };
+ 
+         let slice: &mut [Event] = unsafe {
+@@ -413,7 +439,9 @@
+         let id = match *handle {
+             Handle::Clipboard(id) => return self.handler.handle_clipboard_write(id, offset, buf),
+             Handle::Window(id) => id,
+-            Handle::SchemeRoot | Handle::DisplaySize(_) => return Err(syscall::Error::new(EBADF)),
++            Handle::WindowList | Handle::SchemeRoot | Handle::DisplaySize(_) => {
++                return Err(syscall::Error::new(EBADF))
++            }
+         };
+ 
+         if let Ok(msg) = str::from_utf8(buf) {
+@@ -643,7 +671,7 @@
+         if let Some(handle) = self.handles.get(&id) {
+             match *handle {
+                 Handle::Clipboard(id) | Handle::Window(id) => self.handler.should_delay(id),
+-                Handle::SchemeRoot | Handle::DisplaySize(_) => false,
++                Handle::WindowList | Handle::SchemeRoot | Handle::DisplaySize(_) => false,
+             }
+         } else {
+             false
+@@ -658,7 +686,7 @@
+         match handle {
+             Handle::Clipboard(_id) => {}
+             Handle::Window(id) => self.handler.handle_window_close(id),
+-            Handle::SchemeRoot | Handle::DisplaySize(_) => {}
++            Handle::WindowList | Handle::SchemeRoot | Handle::DisplaySize(_) => {}
+         };
+     }
+ 
