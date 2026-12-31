@@ -107,5 +107,13 @@ fn main() {
     let out2 = std::env::args().nth(2).unwrap_or_else(|| "startmenu.ppm".to_string());
     buf2.write_ppm(&out2);
 
-    println!("wrote desktop.ppm and startmenu.ppm at {}x{}", w, h);
+    // A third frame with the tray message the shell shows when a launcher fails.
+    view.menu_open = false;
+    view.status = Some("could not open /usr/bin/nothing".to_string());
+    let mut buf3 = Buffer::new(w, h);
+    view.paint(&mut buf3);
+    let out3 = std::env::args().nth(3).unwrap_or_else(|| "status.ppm".to_string());
+    buf3.write_ppm(&out3);
+
+    println!("wrote desktop.ppm, startmenu.ppm and status.ppm at {}x{}", w, h);
 }
