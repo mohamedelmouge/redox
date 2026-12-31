@@ -73,6 +73,10 @@ jobs:
           cp /tmp/src/base-cad42ae3010c/Cargo.lock Cargo.lock
           cargo update -p libredox --precise 0.1.11 || true
           cargo update -p libc --precise 0.2.192 || true
+          # orbclient 0.3.55 (May 2026) added methods to the Renderer trait that
+          # orbimage 0.1.17 (2019) does not implement. 0.3.49 is the release the
+          # 2025 image was built with.
+          cargo update -p orbclient --precise 0.3.49
           cargo build --target x86_64-unknown-redox --release
       - uses: actions/upload-artifact@v4
         if: always()
