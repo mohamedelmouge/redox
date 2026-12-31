@@ -73,6 +73,20 @@ pub fn layout(screen_w: i32, screen_h: i32, start: Rect) -> MenuLayout {
 }
 
 impl MenuLayout {
+    /// What the pointer at (x, y) is over: an app cell, the power control, or
+    /// nothing. The index is the same one the keyboard uses.
+    pub fn hit(&self, x: i32, y: i32) -> Option<usize> {
+        for (i, r) in self.rows.iter().enumerate() {
+            if r.contains(x, y) {
+                return Some(i);
+            }
+        }
+        if self.power.contains(x, y) {
+            return Some(APPS.len());
+        }
+        None
+    }
+
     /// The action for a keyboard selection: the app cells in reading order,
     /// then Power.
     pub fn action_at(&self, index: usize) -> Option<Action> {
@@ -123,6 +137,16 @@ mod tests {
         assert!(m.power.bottom() <= m.panel.bottom());
         assert!(m.power.y >= m.footer.y);
         assert_eq!(m.selectable(), APPS.len() + 1);
+    }
+
+    #[test]
+    fn hit_finds_a_cell_and_the_power_control() {
+        let t = taskbar::layout(1280, 768, &[]);
+        let m = layout(1280, 768, t.start);
+        let r = m.rows[1];
+        assert_eq!(m.hit(r.x + 1, r.y + 1), Some(1));
+        assert_eq!(m.hit(m.power.x + 1, m.power.y + 1), Some(APPS.len()));
+        assert_eq!(m.hit(m.panel.x + 1, m.panel.y + 1), None);
     }
 
     #[test]
