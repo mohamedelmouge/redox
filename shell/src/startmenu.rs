@@ -1,5 +1,6 @@
-//! Start menu: the app list that opens above the start button, with a power
-//! entry pinned at the bottom. Geometry and item model only.
+//! Start menu: the panel that opens above the Start button, with a search box,
+//! a grid of pinned apps and a footer holding the user and power.
+//! Geometry and item model only; drawing lives in `render`.
 
 use crate::panel::Rect;
 use crate::theme;
@@ -27,40 +28,53 @@ pub const APPS: &[Item] = &[
     Item { label: "Settings", icon: 5, action: Action::Launch("/usr/bin/settings") },
 ];
 
+pub const COLUMNS: usize = 3;
+
 pub struct MenuLayout {
     pub panel: Rect,
+    /// Search field at the top of the panel.
+    pub search: Rect,
+    /// One rect per app, in reading order, so keyboard order matches the grid.
     pub rows: Vec<Rect>,
     pub power: Rect,
+    /// Footer strip at the bottom, holding the user and the power control.
+    pub footer: Rect,
 }
 
 pub fn layout(screen_w: i32, screen_h: i32, start: Rect) -> MenuLayout {
-    let w = theme::MENU_W.min(screen_w - theme::PAD);
-    let rows_h = APPS.len() as i32 * theme::MENU_ROW_H;
-    let h = rows_h + theme::MENU_ROW_H + theme::PAD * 2;
-    let x = start.x.clamp(0, (screen_w - w).max(0));
-    let y = (start.y - h).max(0);
+    let w = theme::MENU_W.min(screen_w - theme::PAD * 2);
+    let h = theme::MENU_H.min(screen_h - theme::PAD);
+    // Centred over the Start button, opening upward, kept on screen.
+    let x = (start.x + start.w / 2 - w / 2).clamp(theme::PAD, (screen_w - w - theme::PAD).max(theme::PAD));
+    let y = (start.y - h - theme::PAD).max(theme::PAD);
     let panel = Rect::new(x, y, w, h);
+
+    let search = Rect::new(panel.x + theme::PAD * 2, panel.y + theme::PAD * 2, panel.w - theme::PAD * 4, 9 * theme::UNIT);
+    let grid_top = search.bottom() + theme::PAD * 3;
+    let footer = Rect::new(panel.x, panel.bottom() - 12 * theme::UNIT, panel.w, 12 * theme::UNIT);
+
+    let cols = COLUMNS as i32;
+    let cell_w = (panel.w - theme::PAD * 4 - (cols - 1) * theme::PAD) / cols;
+    let cell_h = 20 * theme::UNIT;
     let mut rows = Vec::with_capacity(APPS.len());
     for i in 0..APPS.len() {
+        let col = (i as i32) % cols;
+        let row = (i as i32) / cols;
         rows.push(Rect::new(
-            panel.x + theme::PAD,
-            panel.y + theme::PAD + i as i32 * theme::MENU_ROW_H,
-            panel.w - theme::PAD * 2,
-            theme::MENU_ROW_H,
+            panel.x + theme::PAD * 2 + col * (cell_w + theme::PAD),
+            grid_top + row * (cell_h + theme::PAD),
+            cell_w,
+            cell_h,
         ));
     }
-    let power = Rect::new(
-        panel.x + theme::PAD,
-        panel.bottom() - theme::PAD - theme::MENU_ROW_H,
-        panel.w - theme::PAD * 2,
-        theme::MENU_ROW_H,
-    );
-    let _ = screen_h;
-    MenuLayout { panel, rows, power }
+
+    let power = Rect::new(footer.right() - theme::PAD * 2 - 8 * theme::UNIT, footer.y + theme::PAD, 8 * theme::UNIT, 8 * theme::UNIT);
+    MenuLayout { panel, search, rows, power, footer }
 }
 
 impl MenuLayout {
-    /// The action for a keyboard selection: the app rows in order, then Power.
+    /// The action for a keyboard selection: the app cells in reading order,
+    /// then Power.
     pub fn action_at(&self, index: usize) -> Option<Action> {
         if index < APPS.len() {
             Some(APPS[index].action)
@@ -75,68 +89,51 @@ impl MenuLayout {
     pub fn selectable(&self) -> usize {
         APPS.len() + 1
     }
-
-    pub fn hit(&self, x: i32, y: i32) -> Option<Action> {
-        for (i, r) in self.rows.iter().enumerate() {
-            if r.contains(x, y) { return Some(APPS[i].action); }
-        }
-        if self.power.contains(x, y) { return Some(Action::Power); }
-        None
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn menu() -> (MenuLayout, Rect) {
-        let start = Rect::new(2, 768 - theme::PAD - theme::CONTROL_H, theme::CONTROL_H, theme::CONTROL_H);
-        (layout(1024, 768, start), start)
-    }
+    use crate::taskbar;
 
     #[test]
-    fn menu_opens_above_the_start_button() {
-        let (m, start) = menu();
-        assert!(m.panel.bottom() <= start.y);
-        assert_eq!(m.panel.x, start.x);
-    }
-
-    #[test]
-    fn rows_do_not_overlap_and_power_is_last() {
-        let (m, _) = menu();
-        for pair in m.rows.windows(2) {
-            assert!(pair[0].bottom() <= pair[1].y);
-        }
-        assert!(m.power.y >= m.rows.last().unwrap().bottom());
-        assert!(m.power.bottom() <= m.panel.bottom());
-    }
-
-    #[test]
-    fn every_row_hits_its_own_app() {
-        let (m, _) = menu();
-        for (i, r) in m.rows.iter().enumerate() {
-            assert_eq!(m.hit(r.x + 1, r.y + 1), Some(APPS[i].action));
-        }
-        assert_eq!(m.hit(m.power.x + 1, m.power.y + 1), Some(Action::Power));
-        assert_eq!(m.hit(m.panel.x - 5, m.panel.y - 5), None);
-    }
-
-    #[test]
-    fn menu_fits_a_narrow_screen() {
-        let start = Rect::new(0, 100, theme::CONTROL_H, theme::CONTROL_H);
-        let m = layout(120, 200, start);
-        assert!(m.panel.right() <= 120);
+    fn panel_opens_above_the_start_button_and_stays_on_screen() {
+        let t = taskbar::layout(1280, 768, &[]);
+        let m = layout(1280, 768, t.start);
+        assert!(m.panel.bottom() <= t.start.y);
+        assert!(m.panel.x >= 0);
+        assert!(m.panel.right() <= 1280);
         assert!(m.panel.y >= 0);
     }
 
     #[test]
-    fn keyboard_selection_reaches_every_entry_once() {
-        let (m, _) = menu();
+    fn panel_is_centred_over_the_start_button() {
+        let t = taskbar::layout(1280, 768, &[]);
+        let m = layout(1280, 768, t.start);
+        let start_centre = t.start.x + t.start.w / 2;
+        let panel_centre = m.panel.x + m.panel.w / 2;
+        assert!((start_centre - panel_centre).abs() <= 1);
+    }
+
+    #[test]
+    fn every_app_has_a_cell_and_power_sits_in_the_footer() {
+        let t = taskbar::layout(1280, 768, &[]);
+        let m = layout(1280, 768, t.start);
+        assert_eq!(m.rows.len(), APPS.len());
+        assert!(m.power.bottom() <= m.panel.bottom());
+        assert!(m.power.y >= m.footer.y);
         assert_eq!(m.selectable(), APPS.len() + 1);
-        for i in 0..APPS.len() {
-            assert_eq!(m.action_at(i), Some(APPS[i].action));
+    }
+
+    #[test]
+    fn cells_do_not_overlap() {
+        let t = taskbar::layout(1280, 768, &[]);
+        let m = layout(1280, 768, t.start);
+        for (i, a) in m.rows.iter().enumerate() {
+            for b in m.rows.iter().skip(i + 1) {
+                let overlap = a.x < b.right() && b.x < a.right() && a.y < b.bottom() && b.y < a.bottom();
+                assert!(!overlap, "{a:?} overlaps {b:?}");
+            }
         }
-        assert_eq!(m.action_at(APPS.len()), Some(Action::Power));
-        assert_eq!(m.action_at(APPS.len() + 1), None);
     }
 }

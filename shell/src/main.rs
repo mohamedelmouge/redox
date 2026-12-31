@@ -58,10 +58,54 @@ impl<'a> Surface for OrbitalSurface<'a> {
 }
 
 /// Ask Orbital for the windows it is compositing: (id, focused, minimised).
-/// Until the window-list request exists in the scheme this is empty, which is
-/// why the taskbar starts with no window buttons.
+/// The window server answers `/scheme/orbital/list` with one line per window:
+/// `<id> <x> <y> <w> <h> <hidden> <title>`. A line without a title is a window
+/// the server or this shell owns, so it gets no taskbar button.
 fn window_list() -> Vec<(u64, bool, bool)> {
-    Vec::new()
+    let Ok(text) = std::fs::read_to_string("/scheme/orbital/list") else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let mut parts = line.splitn(7, ' ');
+        let Some(id) = parts.next().and_then(|s| s.parse::<u64>().ok()) else { continue };
+        let _x = parts.next();
+        let _y = parts.next();
+        let _w = parts.next();
+        let _h = parts.next();
+        let hidden = parts.next().map(|s| s == "1").unwrap_or(false);
+        let title = parts.next().unwrap_or("");
+        if title.is_empty() {
+            continue;
+        }
+        out.push((id, false, hidden));
+    }
+    out
+}
+
+/// Day and month for the clock's date line, from the same seconds as the time.
+fn wall_date() -> (u8, u8) {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let offset = std::fs::read_to_string("/etc/tz")
+        .ok()
+        .and_then(|s| s.trim().parse::<i64>().ok())
+        .unwrap_or(0);
+    let days = (secs / 86400) as i64 + (offset * 3600 + secs as i64 % 86400).div_euclid(86400);
+    // Civil date from days since 1970-01-01 (Howard Hinnant's algorithm).
+    let z = days + 719468;
+    let era = z.div_euclid(146097);
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let _ = y;
+    (d as u8, m as u8)
 }
 
 /// Hours and minutes for the taskbar. Redox keeps UTC, so an offset in /etc/tz
@@ -127,6 +171,7 @@ fn main() {
         // The taskbar clock is the wall clock, not a placeholder: recompute it
         // every pass and repaint when the minute turns over.
         view.clock = wall_clock();
+        view.date = wall_date();
         if view.clock != shown_clock {
             shown_clock = view.clock;
             dirty = true;

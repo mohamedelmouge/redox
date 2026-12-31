@@ -1,6 +1,10 @@
 //! One palette and one spacing scale for the whole shell.
 //! Every surface, control and label takes its colours from here, so a dark theme
 //! is a different `Palette` value rather than a second set of drawing code.
+//!
+//! The palette follows the current Windows look: a light bar with a blue
+//! accent, near-black text, and a red close hover. The colours are ours, picked
+//! to match the look, not taken from any Microsoft theme file.
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct Palette {
@@ -19,25 +23,26 @@ pub struct Palette {
 }
 
 pub const LIGHT: Palette = Palette {
-    desktop_bg: 0x0F5E8C,
+    // The wallpaper is painted as a gradient over this, so this is the fallback.
+    desktop_bg: 0x0A5CA8,
     surface: 0xF3F3F3,
-    surface_hover: 0xE8E8E8,
-    surface_active: 0xDCDCDC,
-    border: 0xCFCFCF,
+    surface_hover: 0xE6E6E6,
+    surface_active: 0xD6D6D6,
+    border: 0xDADADA,
     text: 0x1A1A1A,
-    text_muted: 0x5F5F5F,
-    accent: 0x0F6CBD,
-    accent_hover: 0x115EA3,
+    text_muted: 0x5C5C5C,
+    accent: 0x0067C0,
+    accent_hover: 0x1975C5,
     on_accent: 0xFFFFFF,
     close_hover: 0xC42B1C,
     shadow: 0x000000,
 };
 
 pub const DARK: Palette = Palette {
-    desktop_bg: 0x0B2A3D,
+    desktop_bg: 0x0A2A44,
     surface: 0x202020,
-    surface_hover: 0x2B2B2B,
-    surface_active: 0x353535,
+    surface_hover: 0x2C2C2C,
+    surface_active: 0x383838,
     border: 0x3A3A3A,
     text: 0xF2F2F2,
     text_muted: 0xA6A6A6,
@@ -61,16 +66,22 @@ impl Theme {
 /// so controls line up across programs.
 pub const UNIT: i32 = 4;
 pub const PAD: i32 = 2 * UNIT;
-pub const TASKBAR_H: i32 = 8 * UNIT;
-pub const CONTROL_H: i32 = 7 * UNIT;
-/// The Start button carries a word, so it is wider than a square control.
-pub const START_W: i32 = 12 * UNIT;
-pub const TITLE_H: i32 = 7 * UNIT;
+/// A 48 pixel bar, the height the current Windows taskbar uses.
+pub const TASKBAR_H: i32 = 12 * UNIT;
+/// Taskbar controls are 40 pixel squares, centered in the bar.
+pub const CONTROL_H: i32 = 10 * UNIT;
+pub const CONTROL_W: i32 = 10 * UNIT;
+/// The Start button is the same square as the other taskbar controls: the
+/// mark inside it says what it is, the way the current Windows bar does.
+pub const START_W: i32 = 10 * UNIT;
+pub const TITLE_H: i32 = 8 * UNIT;
 pub const BUTTON_W: i32 = 11 * UNIT;
 pub const ICON_CELL_W: i32 = 24 * UNIT;
 pub const ICON_CELL_H: i32 = 25 * UNIT;
-pub const ICON_SIZE: i32 = 16 * UNIT;
-pub const MENU_W: i32 = 90 * UNIT;
+pub const ICON_SIZE: i32 = 12 * UNIT;
+/// The Start panel: wider than tall, centered over the Start button.
+pub const MENU_W: i32 = 140 * UNIT;
+pub const MENU_H: i32 = 130 * UNIT;
 pub const MENU_ROW_H: i32 = 8 * UNIT;
 
 #[cfg(test)]
@@ -85,7 +96,7 @@ mod tests {
 
     #[test]
     fn spacing_is_a_multiple_of_the_unit() {
-        for v in [PAD, TASKBAR_H, CONTROL_H, TITLE_H, BUTTON_W, ICON_CELL_W, ICON_CELL_H, MENU_W, MENU_ROW_H] {
+        for v in [PAD, TASKBAR_H, CONTROL_H, CONTROL_W, TITLE_H, BUTTON_W, ICON_CELL_W, ICON_CELL_H, MENU_W, MENU_H, MENU_ROW_H] {
             assert_eq!(v % UNIT, 0, "{v} is not a multiple of {UNIT}");
         }
     }
@@ -94,5 +105,11 @@ mod tests {
     fn icon_fits_inside_its_cell() {
         assert!(ICON_SIZE < ICON_CELL_W);
         assert!(ICON_SIZE < ICON_CELL_H);
+    }
+
+    #[test]
+    fn taskbar_controls_fit_inside_the_bar() {
+        assert!(CONTROL_H < TASKBAR_H);
+        assert_eq!((TASKBAR_H - CONTROL_H) / 2, UNIT);
     }
 }

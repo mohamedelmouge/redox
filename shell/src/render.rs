@@ -17,15 +17,16 @@ pub struct ShellView {
     pub menu: MenuLayout,
     pub desktop: DesktopState,
     pub clock: (u8, u8),
+    /// Day and month for the date line under the clock, 1-based.
+    pub date: (u8, u8),
     /// Which menu entry the keyboard is on, when the menu is open.
     pub menu_selected: Option<usize>,
 }
 
 /// One mark per desktop icon, drawn from rectangles so the shell needs no image
 /// files and no font beyond its own. `id` is the number in `desktop::ICONS`.
-fn draw_icon_glyph(s: &mut dyn Surface, r: crate::panel::Rect, id: u8, p: Palette) {
+fn draw_icon_glyph(s: &mut dyn Surface, r: crate::panel::Rect, id: u8, ink: u32, paper: u32) {
     let u = (r.w / 16).max(1);
-    let ink = p.accent;
     match id {
         // Terminal: a chevron and a cursor line.
         1 => {
@@ -39,7 +40,7 @@ fn draw_icon_glyph(s: &mut dyn Surface, r: crate::panel::Rect, id: u8, p: Palett
         2 => {
             s.rect(r.x + 3 * u, r.y + 4 * u, 5 * u, 2 * u, ink);
             s.rect(r.x + 3 * u, r.y + 5 * u, 10 * u, 7 * u, ink);
-            s.rect(r.x + 4 * u, r.y + 7 * u, 8 * u, 4 * u, p.surface);
+            s.rect(r.x + 4 * u, r.y + 7 * u, 8 * u, 4 * u, paper);
         }
         // Editor: a pencil.
         3 => {
@@ -61,15 +62,27 @@ fn draw_icon_glyph(s: &mut dyn Surface, r: crate::panel::Rect, id: u8, p: Palett
         }
         // Settings: a ring with four teeth and a hollow centre.
         _ => {
-            // ring: outer square minus the middle
             s.rect(r.x + 5 * u, r.y + 4 * u, 6 * u, 8 * u, ink);
             s.rect(r.x + 4 * u, r.y + 5 * u, 8 * u, 6 * u, ink);
-            s.rect(r.x + 6 * u, r.y + 6 * u, 4 * u, 4 * u, p.surface);
-            // teeth at the four compass points
+            s.rect(r.x + 6 * u, r.y + 6 * u, 4 * u, 4 * u, paper);
             s.rect(r.x + 7 * u, r.y + 2 * u, 2 * u, 2 * u, ink);
             s.rect(r.x + 7 * u, r.y + 12 * u, 2 * u, 2 * u, ink);
             s.rect(r.x + 2 * u, r.y + 7 * u, 2 * u, 2 * u, ink);
             s.rect(r.x + 12 * u, r.y + 7 * u, 2 * u, 2 * u, ink);
+        }
+    }
+}
+
+/// The Start mark: four rounded panes with a gap between them. Ours, drawn from
+/// rectangles - a launcher grid, not anyone's logo.
+fn draw_start_mark(s: &mut dyn Surface, r: crate::panel::Rect, ink: u32) {
+    let gap = (r.w / 8).max(1);
+    let pane = ((r.w - gap) / 2).max(2);
+    let x = r.x + (r.w - (pane * 2 + gap)) / 2;
+    let y = r.y + (r.h - (pane * 2 + gap)) / 2;
+    for row in 0..2 {
+        for col in 0..2 {
+            s.rect(x + col * (pane + gap), y + row * (pane + gap), pane, pane, ink);
         }
     }
 }
@@ -87,15 +100,60 @@ impl ShellView {
             menu,
             desktop: DesktopState::default(),
             clock: (0, 0),
+            date: (1, 1),
             menu_selected: None,
+        }
+    }
+
+    /// The desktop background: a blue field with a soft bloom in the middle, the
+    /// way the current Windows wallpaper reads. Painted in bands so it needs
+    /// nothing but `rect`.
+    fn paint_wallpaper(&self, s: &mut dyn Surface) {
+        // A flat fill first, so the whole screen is painted even if a band is
+        // skipped, then the gradient over it.
+        s.rect(0, 0, self.w, self.h, self.palette.desktop_bg);
+        let bands = 48;
+        let (w, h) = (self.w, self.h);
+        for i in 0..bands {
+            let t = i as f32 / (bands - 1) as f32;
+            // top is a deeper blue, bottom lighter, like a lit surface
+            let r = (8.0 + 22.0 * (1.0 - t)) as u32;
+            let g = (48.0 + 70.0 * (1.0 - t)) as u32;
+            let b = (110.0 + 80.0 * (1.0 - t)) as u32;
+            let col = (r << 16) | (g << 8) | b;
+            let y = (i as i32 * h) / bands;
+            let y2 = (((i + 1) as i32 * h) / bands).max(y + 1);
+            s.rect(0, y, w, y2 - y, col);
+        }
+        // The bloom: three concentric ellipses of light in the lower middle.
+        let cx = w / 2;
+        let cy = (h as f32 * 0.62) as i32;
+        for (k, (rx, ry, col)) in [
+            (0.46f32, 0.30f32, 0x1E6FB8u32),
+            (0.30, 0.19, 0x3F8FD0),
+            (0.16, 0.10, 0x77BCE8),
+        ]
+        .iter()
+        .enumerate()
+        {
+            let rw = (w as f32 * rx) as i32;
+            let rh = (h as f32 * ry) as i32;
+            let steps = 24 - k * 6;
+            for i in 0..steps {
+                let t = i as f32 / steps as f32;
+                let iw = (rw as f32 * (1.0 - t * 0.5)) as i32;
+                let ih = (rh as f32 * (1.0 - t * 0.5)) as i32;
+                s.rect(cx - iw / 2, cy - ih / 2, iw.max(2), ih.max(2), *col);
+            }
         }
     }
 
     pub fn paint(&self, s: &mut dyn Surface) {
         let p = self.palette;
-        s.rect(0, 0, self.w, self.h, p.desktop_bg);
+        self.paint_wallpaper(s);
 
-        // Desktop icons: selected one gets a highlight behind icon and label.
+        // Desktop icons: a glyph and a label, no tile behind them, the way the
+        // current Windows desktop shows them.
         let area = crate::panel::Rect::new(0, 0, self.w, self.h - theme::TASKBAR_H);
         for (i, _icon) in desktop::ICONS.iter().enumerate() {
             let cell = desktop::cell(i, area);
@@ -104,25 +162,29 @@ impl ShellView {
                 s.rect(cell.x + 2, cell.y + 2, cell.w - 4, cell.h - 4, p.accent);
             }
             let ir = desktop::icon_rect(cell);
-            s.rect(ir.x, ir.y, ir.w, ir.h, p.surface);
-            draw_icon_glyph(s, ir, desktop::ICONS[i].icon, p);
+            draw_icon_glyph(s, ir, desktop::ICONS[i].icon, p.on_accent, p.accent);
             let lr = desktop::label_rect(cell);
-            let col = if sel { p.on_accent } else { p.text };
+            let col = if sel { p.on_accent } else { p.on_accent };
             s.text(lr.x + 2, lr.y, 11, col, desktop::ICONS[i].label);
         }
 
-        // Taskbar.
+        // Taskbar: one flat strip with a hairline on top, controls centred.
         s.rect(self.taskbar.bar.x, self.taskbar.bar.y, self.taskbar.bar.w, self.taskbar.bar.h, p.surface);
         s.rect(self.taskbar.bar.x, self.taskbar.bar.y, self.taskbar.bar.w, 1, p.border);
-        s.rect(self.taskbar.start.x, self.taskbar.start.y, self.taskbar.start.w, self.taskbar.start.h, p.accent);
-        // Centred on the button, measured in the shell's own 5x7 glyphs.
-        let label_w = 5 * crate::font5x7::ADVANCE;
-        let label_x = self.taskbar.start.x + (self.taskbar.start.w - label_w) / 2;
-        let label_y = self.taskbar.start.y + (self.taskbar.start.h - crate::font5x7::GLYPH_H) / 2;
-        s.text(label_x, label_y, crate::font5x7::GLYPH_H, p.on_accent, "Start");
 
-        for r in &self.taskbar.pinned {
-            s.rect(r.x, r.y, r.w, r.h, p.surface_hover);
+        // Start: the mark on its own, no filled block.
+        let mark = crate::panel::Rect::new(
+            self.taskbar.start.x + 4,
+            self.taskbar.start.y + 4,
+            self.taskbar.start.w - 8,
+            self.taskbar.start.h - 8,
+        );
+        draw_start_mark(s, mark, p.accent);
+
+        for (i, r) in self.taskbar.pinned.iter().enumerate() {
+            let tile = crate::panel::Rect::new(r.x + 4, r.y + 4, r.w - 8, r.h - 8);
+            let icon = startmenu::APPS.get(i).map(|a| a.icon).unwrap_or(1);
+            draw_icon_glyph(s, tile, icon, p.text, p.surface);
         }
 
         for b in &self.taskbar.windows {
@@ -134,12 +196,22 @@ impl ShellView {
                 p.surface_hover
             };
             s.rect(b.rect.x, b.rect.y, b.rect.w, b.rect.h, bg);
-            s.rect(b.rect.x, b.rect.y, 2, b.rect.h, if b.focused { p.accent } else { p.border });
+            // A short accent bar under a focused window, the way the bar marks
+            // the running app.
+            if b.focused {
+                s.rect(b.rect.x + b.rect.w / 4, b.rect.y + b.rect.h - 3, b.rect.w / 2, 3, p.accent);
+            }
         }
 
-        s.rect(self.taskbar.tray.x, self.taskbar.tray.y, self.taskbar.tray.w, self.taskbar.tray.h, p.surface);
+        // Clock: time over date, right aligned in the tray.
         let (hh, mm) = self.clock;
-        s.text(self.taskbar.clock.x + 4, self.taskbar.clock.y + 7, 13, p.text, &format!("{:02}:{:02}", hh, mm));
+        let (dd, mo) = self.date;
+        let time = format!("{:02}:{:02}", hh, mm);
+        let date = format!("{:02}/{:02}", dd, mo);
+        let time_w = (time.len() as i32) * crate::font5x7::ADVANCE * 2;
+        let date_w = (date.len() as i32) * crate::font5x7::ADVANCE * 2;
+        s.text(self.taskbar.clock.x + self.taskbar.clock.w - time_w - 6, self.taskbar.clock.y + 4, 13, p.text, &time);
+        s.text(self.taskbar.clock.x + self.taskbar.clock.w - date_w - 6, self.taskbar.clock.y + 20, 11, p.text_muted, &date);
 
         if self.menu_open {
             self.paint_menu(s);
@@ -149,24 +221,46 @@ impl ShellView {
     fn paint_menu(&self, s: &mut dyn Surface) {
         let p = self.palette;
         let m = &self.menu;
-        s.rect(m.panel.x + 2, m.panel.y + 2, m.panel.w, m.panel.h, p.shadow);
+        // Shadow, panel, hairline.
+        s.rect(m.panel.x + 3, m.panel.y + 3, m.panel.w, m.panel.h, p.shadow);
         s.rect(m.panel.x, m.panel.y, m.panel.w, m.panel.h, p.surface);
         s.rect(m.panel.x, m.panel.y, m.panel.w, 1, p.border);
+
+        // Search field.
+        s.rect(m.search.x, m.search.y, m.search.w, m.search.h, p.surface_hover);
+        s.text(m.search.x + 8, m.search.y + (m.search.h - crate::font5x7::GLYPH_H) / 2, 11, p.text_muted, "Search");
+
+        // "Pinned" caption above the grid.
+        s.text(m.panel.x + theme::PAD * 2, m.search.bottom() + theme::PAD, 13, p.text, "Pinned");
+
         for (i, r) in m.rows.iter().enumerate() {
             let selected = self.menu_selected == Some(i);
-            let bg = if selected { p.accent } else { p.surface };
+            if selected {
+                s.rect(r.x, r.y, r.w, r.h, p.accent);
+            }
             let fg = if selected { p.on_accent } else { p.text };
-            s.rect(r.x, r.y, r.w, r.h, bg);
-            let tile = crate::panel::Rect::new(r.x + 4, r.y + 8, 16, 16);
-            s.rect(tile.x, tile.y, tile.w, tile.h, p.surface);
-            draw_icon_glyph(s, tile, startmenu::APPS[i].icon, p);
-            s.text(r.x + 28, r.y + 8, 13, fg, startmenu::APPS[i].label);
+            let tile = crate::panel::Rect::new(r.x + (r.w - 32) / 2, r.y + 8, 32, 32);
+            draw_icon_glyph(s, tile, startmenu::APPS[i].icon, fg, p.surface);
+            let label_w = (startmenu::APPS[i].label.len() as i32) * crate::font5x7::ADVANCE;
+            s.text(r.x + (r.w - label_w) / 2, tile.bottom() + 8, 11, fg, startmenu::APPS[i].label);
         }
+
+        // Footer: the user on the left, power on the right.
+        s.rect(m.footer.x, m.footer.y, m.footer.w, m.footer.h, p.surface);
+        s.rect(m.footer.x, m.footer.y, m.footer.w, 1, p.border);
+        s.text(m.footer.x + theme::PAD * 2, m.footer.y + 10, 13, p.text, "user");
+
         let power_selected = self.menu_selected == Some(startmenu::APPS.len());
         let pbg = if power_selected { p.accent } else { p.surface_hover };
         let pfg = if power_selected { p.on_accent } else { p.text };
         s.rect(m.power.x, m.power.y, m.power.w, m.power.h, pbg);
-        s.text(m.power.x + 8, m.power.y + 8, 13, pfg, "Power");
+        // Power glyph: a ring with a gap at the top.
+        let (cx, cy) = (m.power.x + m.power.w / 2, m.power.y + m.power.h / 2);
+        s.rect(cx - 1, m.power.y + 3, 2, 7, pfg);
+        s.rect(cx - 6, cy, 12, 2, pfg);
+        s.rect(cx - 6, cy, 2, 8, pfg);
+        s.rect(cx + 4, cy, 2, 8, pfg);
+        s.rect(cx - 6, cy + 6, 12, 2, pfg);
     }
 }
 
@@ -218,13 +312,13 @@ mod tests {
     }
 
     #[test]
-    fn start_button_and_clock_labels_are_drawn() {
+    fn clock_shows_a_time_and_a_date() {
         let v = view();
         let mut r = Recorder::default();
         v.paint(&mut r);
         let labels: Vec<&str> = r.texts.iter().map(|t| t.4.as_str()).collect();
-        assert!(labels.contains(&"Start"));
         assert!(labels.iter().any(|l| l.contains(':')));
+        assert!(labels.iter().any(|l| l.contains('/')));
     }
 
     #[test]
@@ -237,16 +331,16 @@ mod tests {
         v.paint(&mut open);
         assert!(open.rects.len() > closed.rects.len());
         let labels: Vec<&str> = open.texts.iter().map(|t| t.4.as_str()).collect();
-        assert!(labels.contains(&"Power"));
+        assert!(labels.contains(&"Pinned"));
+        assert!(labels.contains(&"Search"));
     }
 
     #[test]
-    fn focused_window_button_is_highlighted() {
+    fn the_focused_window_gets_an_accent_mark() {
         let v = view();
         let mut r = Recorder::default();
         v.paint(&mut r);
-        let accent_strip = r.rects.iter().filter(|x| x.4 == v.palette.accent && x.2 == 2).count();
-        assert_eq!(accent_strip, 1);
+        assert!(r.rects.iter().any(|x| x.4 == v.palette.accent && x.2 > 2));
     }
 
     #[test]

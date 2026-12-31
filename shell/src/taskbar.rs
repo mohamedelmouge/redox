@@ -1,6 +1,6 @@
-//! Taskbar layout: start button, pinned launchers, one button per open window,
-//! system tray with the clock on the right. Geometry only; drawing lives in
-//! `paint`, which needs the window server.
+//! Taskbar layout: the Start button, pinned launchers and one button per open
+//! window in one group centred on the bar, with the clock on the right.
+//! Geometry only; drawing lives in `paint`, which needs the window server.
 
 use crate::theme;
 use crate::panel::{Rect, PANEL_HEIGHT};
@@ -24,43 +24,64 @@ pub struct TaskbarLayout {
 }
 
 pub const PINNED_COUNT: usize = 4;
+/// The clock needs room for a time and a date line.
+pub const CLOCK_W: i32 = 22 * theme::UNIT;
 
 pub fn layout(w: i32, h: i32, windows: &[(u64, bool, bool)]) -> TaskbarLayout {
     let bar = Rect::new(0, h - PANEL_HEIGHT, w, PANEL_HEIGHT);
-    let start = Rect::new(bar.x + theme::PAD / 2, bar.y + theme::UNIT, theme::START_W, theme::CONTROL_H);
-    let mut x = start.right() + theme::PAD;
+    let control_h = theme::CONTROL_H;
+    let y = bar.y + (bar.h - control_h) / 2;
+
+    let clock = Rect::new(bar.right() - CLOCK_W - theme::PAD, y, CLOCK_W, control_h);
+    let tray = Rect::new(clock.x - 3 * control_h - theme::PAD, y, 3 * control_h, control_h);
+
+    // Everything between the tray and the left edge is the centred group.
+    let gap = theme::UNIT;
+    let mut widths: Vec<i32> = Vec::new();
+    widths.push(theme::START_W);
+    for _ in 0..PINNED_COUNT {
+        widths.push(theme::CONTROL_W);
+    }
+    // Window buttons: a fixed width that grows a little with the count, but
+    // never past the space the group is allowed to take.
+    let avail = (tray.x - theme::PAD * 2).max(0);
+    let fixed: i32 = widths.iter().sum::<i32>() + gap * (widths.len() as i32 - 1);
+    let room_for_windows = (avail - fixed).max(0);
+    let count = windows.len() as i32;
+    let win_w = if count > 0 {
+        ((room_for_windows - gap * (count - 1)) / count).clamp(theme::CONTROL_W, 44 * theme::UNIT)
+    } else {
+        0
+    };
+    let mut group_w = fixed;
+    if count > 0 {
+        group_w += gap + win_w * count + gap * (count - 1);
+    }
+    // Centre the group in the space left of the tray, not in the whole bar.
+    let region = (tray.x - theme::PAD * 2).max(0);
+    let mut x = (theme::PAD + (region - group_w) / 2).max(theme::PAD);
+
+    let start = Rect::new(x, y, theme::START_W, control_h);
+    x = start.right() + gap;
+
     let mut pinned = Vec::with_capacity(PINNED_COUNT);
     for _ in 0..PINNED_COUNT {
-        let r = Rect::new(x, bar.y + theme::UNIT, theme::CONTROL_H, theme::CONTROL_H);
-        if r.right() > bar.right() - theme::MENU_W { break; }
+        let r = Rect::new(x, y, theme::CONTROL_W, control_h);
+        if r.right() > tray.x - theme::PAD { break; }
         pinned.push(r);
-        x = r.right() + theme::UNIT;
+        x = r.right() + gap;
     }
 
-    let clock_w = 12 * theme::UNIT;
-    let clock = Rect::new(bar.right() - clock_w - theme::PAD / 2, bar.y + theme::UNIT, clock_w, theme::CONTROL_H);
-    let tray = Rect::new(clock.x - 3 * theme::CONTROL_H, clock.y, 3 * theme::CONTROL_H - theme::UNIT, theme::CONTROL_H);
-
-    // Window buttons take the space between the pinned icons and the tray.
-    let left = x + theme::PAD;
-    let right = tray.x - theme::PAD;
     let mut buttons = Vec::new();
-    let count = windows.len();
-    if right > left && count > 0 {
-        let gap = theme::UNIT;
-        let slot = (right - left - gap * (count as i32 - 1)) / count as i32;
-        let width = slot.clamp(theme::CONTROL_H, 45 * theme::UNIT);
-        let mut bx = left;
-        for (id, focused, minimised) in windows {
-            if bx + width > right { break; }
-            buttons.push(WindowButton {
-                id: *id,
-                rect: Rect::new(bx, bar.y + theme::UNIT, width, theme::CONTROL_H),
-                focused: *focused,
-                minimised: *minimised,
-            });
-            bx += width + gap;
-        }
+    for (id, focused, minimised) in windows {
+        if win_w <= 0 || x + win_w > tray.x - theme::PAD { break; }
+        buttons.push(WindowButton {
+            id: *id,
+            rect: Rect::new(x, y, win_w, control_h),
+            focused: *focused,
+            minimised: *minimised,
+        });
+        x += win_w + gap;
     }
 
     TaskbarLayout { bar, start, pinned, windows: buttons, tray, clock }
@@ -90,17 +111,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn start_button_sits_on_the_left_of_the_bar() {
-        let l = layout(1024, 768, &[]);
-        assert_eq!(l.start.x, theme::PAD / 2);
-        assert!(l.start.right() < l.pinned.first().unwrap().x);
+    fn the_group_is_centred_left_of_the_tray() {
+        let l = layout(1280, 768, &[]);
+        let last = l.pinned.last().unwrap();
+        let left_margin = l.start.x - theme::PAD;
+        let right_margin = l.tray.x - theme::PAD - last.right();
+        assert!((left_margin - right_margin).abs() <= 1, "left {left_margin} right {right_margin}");
     }
 
     #[test]
     fn clock_sits_on_the_right_and_tray_is_left_of_it() {
         let l = layout(1024, 768, &[]);
-        assert_eq!(l.clock.right(), 1024 - theme::PAD / 2);
+        assert_eq!(l.clock.right(), 1024 - theme::PAD);
         assert!(l.tray.right() <= l.clock.x);
+        assert_eq!(l.clock.y + l.clock.h, l.bar.y + (l.bar.h + theme::CONTROL_H) / 2);
     }
 
     #[test]
@@ -128,7 +152,7 @@ mod tests {
         let l = layout(1024, 768, &w);
         assert!(l.windows.len() < 60);
         for b in &l.windows {
-            assert!(b.rect.w >= theme::CONTROL_H);
+            assert!(b.rect.w >= theme::CONTROL_W);
         }
     }
 
