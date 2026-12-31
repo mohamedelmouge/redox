@@ -194,6 +194,7 @@ fn main() {
                         continue;
                     }
                     view.last_key = Some(key.scancode);
+                    dirty = true;
                     match key.scancode {
                         K_SUPER => {
                             view.menu_toggle();
