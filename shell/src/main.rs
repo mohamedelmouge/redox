@@ -64,6 +64,24 @@ fn window_list() -> Vec<(u64, bool, bool)> {
     Vec::new()
 }
 
+/// Hours and minutes for the taskbar. Redox keeps UTC, so an offset in /etc/tz
+/// (a whole number of hours, written by whoever built the image) is added when
+/// it is there. Without that file the clock is UTC.
+fn wall_clock() -> (u8, u8) {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let offset = std::fs::read_to_string("/etc/tz")
+        .ok()
+        .and_then(|s| s.trim().parse::<i64>().ok())
+        .unwrap_or(0);
+    let minutes = (secs / 60) as i64 + offset * 60;
+    let day = 24 * 60;
+    let local = minutes.rem_euclid(day) as u64;
+    ((local / 60) as u8, (local % 60) as u8)
+}
+
 fn launch(path: &str) {
     let _ = std::process::Command::new(path).spawn();
 }
@@ -101,8 +119,17 @@ fn main() {
     let mut dirty = true;
     let mut pointer = (0i32, 0i32);
     let mut left_down = false;
+    let mut shown_clock = (0u8, 0u8);
 
     'outer: loop {
+        // The taskbar clock is the wall clock, not a placeholder: recompute it
+        // every pass and repaint when the minute turns over.
+        view.clock = wall_clock();
+        if view.clock != shown_clock {
+            shown_clock = view.clock;
+            dirty = true;
+        }
+
         if dirty {
             let mut s = OrbitalSurface { window: &mut window };
             view.paint(&mut s);
@@ -161,6 +188,7 @@ fn main() {
                 _ => {}
             }
         }
+        std::thread::sleep(std::time::Duration::from_millis(250));
     }
 
     // The loop only ends if the window server went away; do not leave the

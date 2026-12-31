@@ -19,6 +19,56 @@ pub struct ShellView {
     pub clock: (u8, u8),
 }
 
+/// One mark per desktop icon, drawn from rectangles so the shell needs no image
+/// files and no font beyond its own. `id` is the number in `desktop::ICONS`.
+fn draw_icon_glyph(s: &mut dyn Surface, r: crate::panel::Rect, id: u8, p: Palette) {
+    let u = (r.w / 16).max(1);
+    let ink = p.accent;
+    match id {
+        // Terminal: a chevron and a cursor line.
+        1 => {
+            for i in 0..3 {
+                s.rect(r.x + 4 * u + i * u, r.y + 4 * u + i * u, u, u, ink);
+                s.rect(r.x + 4 * u + i * u, r.y + 10 * u - i * u, u, u, ink);
+            }
+            s.rect(r.x + 8 * u, r.y + 11 * u, 5 * u, u, ink);
+        }
+        // Files: a folder with a tab.
+        2 => {
+            s.rect(r.x + 3 * u, r.y + 4 * u, 5 * u, 2 * u, ink);
+            s.rect(r.x + 3 * u, r.y + 5 * u, 10 * u, 7 * u, ink);
+            s.rect(r.x + 4 * u, r.y + 7 * u, 8 * u, 4 * u, p.surface);
+        }
+        // Editor: a pencil.
+        3 => {
+            for i in 0..8 {
+                s.rect(r.x + 4 * u + i * u, r.y + 11 * u - i * u, u, u, ink);
+            }
+            s.rect(r.x + 3 * u, r.y + 11 * u, 2 * u, 2 * u, ink);
+        }
+        // Images: a frame with a sun and a hill.
+        4 => {
+            s.rect(r.x + 3 * u, r.y + 4 * u, 10 * u, u, ink);
+            s.rect(r.x + 3 * u, r.y + 10 * u, 10 * u, u, ink);
+            s.rect(r.x + 3 * u, r.y + 4 * u, u, 7 * u, ink);
+            s.rect(r.x + 12 * u, r.y + 4 * u, u, 7 * u, ink);
+            s.rect(r.x + 5 * u, r.y + 6 * u, 2 * u, 2 * u, ink);
+            for i in 0..4 {
+                s.rect(r.x + 6 * u + i * u, r.y + 9 * u - i * u, u, u, ink);
+            }
+        }
+        // Settings: a gear, four teeth around a hub.
+        _ => {
+            s.rect(r.x + 7 * u, r.y + 3 * u, 2 * u, 3 * u, ink);
+            s.rect(r.x + 7 * u, r.y + 10 * u, 2 * u, 3 * u, ink);
+            s.rect(r.x + 3 * u, r.y + 7 * u, 3 * u, 2 * u, ink);
+            s.rect(r.x + 10 * u, r.y + 7 * u, 3 * u, 2 * u, ink);
+            s.rect(r.x + 6 * u, r.y + 6 * u, 4 * u, 4 * u, ink);
+            s.rect(r.x + 7 * u, r.y + 7 * u, 2 * u, 2 * u, p.surface);
+        }
+    }
+}
+
 impl ShellView {
     pub fn new(w: i32, h: i32, windows: &[(u64, bool, bool)], theme: theme::Theme) -> Self {
         let taskbar = taskbar::layout(w, h, windows);
@@ -49,6 +99,7 @@ impl ShellView {
             }
             let ir = desktop::icon_rect(cell);
             s.rect(ir.x, ir.y, ir.w, ir.h, p.surface);
+            draw_icon_glyph(s, ir, desktop::ICONS[i].icon, p);
             let lr = desktop::label_rect(cell);
             let col = if sel { p.on_accent } else { p.text };
             s.text(lr.x + 2, lr.y, 11, col, desktop::ICONS[i].label);
@@ -58,7 +109,11 @@ impl ShellView {
         s.rect(self.taskbar.bar.x, self.taskbar.bar.y, self.taskbar.bar.w, self.taskbar.bar.h, p.surface);
         s.rect(self.taskbar.bar.x, self.taskbar.bar.y, self.taskbar.bar.w, 1, p.border);
         s.rect(self.taskbar.start.x, self.taskbar.start.y, self.taskbar.start.w, self.taskbar.start.h, p.accent);
-        s.text(self.taskbar.start.x + 8, self.taskbar.start.y + 7, 13, p.on_accent, "Start");
+        // Centred on the button, measured in the shell's own 5x7 glyphs.
+        let label_w = 5 * crate::font5x7::ADVANCE;
+        let label_x = self.taskbar.start.x + (self.taskbar.start.w - label_w) / 2;
+        let label_y = self.taskbar.start.y + (self.taskbar.start.h - crate::font5x7::GLYPH_H) / 2;
+        s.text(label_x, label_y, crate::font5x7::GLYPH_H, p.on_accent, "Start");
 
         for r in &self.taskbar.pinned {
             s.rect(r.x, r.y, r.w, r.h, p.surface_hover);

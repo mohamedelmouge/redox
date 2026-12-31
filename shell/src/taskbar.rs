@@ -27,7 +27,7 @@ pub const PINNED_COUNT: usize = 4;
 
 pub fn layout(w: i32, h: i32, windows: &[(u64, bool, bool)]) -> TaskbarLayout {
     let bar = Rect::new(0, h - PANEL_HEIGHT, w, PANEL_HEIGHT);
-    let start = Rect::new(bar.x + theme::PAD / 2, bar.y + theme::UNIT, theme::CONTROL_H, theme::CONTROL_H);
+    let start = Rect::new(bar.x + theme::PAD / 2, bar.y + theme::UNIT, theme::START_W, theme::CONTROL_H);
     let mut x = start.right() + theme::PAD;
     let mut pinned = Vec::with_capacity(PINNED_COUNT);
     for _ in 0..PINNED_COUNT {

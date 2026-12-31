@@ -63,6 +63,8 @@ pub const UNIT: i32 = 4;
 pub const PAD: i32 = 2 * UNIT;
 pub const TASKBAR_H: i32 = 8 * UNIT;
 pub const CONTROL_H: i32 = 7 * UNIT;
+/// The Start button carries a word, so it is wider than a square control.
+pub const START_W: i32 = 12 * UNIT;
 pub const TITLE_H: i32 = 7 * UNIT;
 pub const BUTTON_W: i32 = 11 * UNIT;
 pub const ICON_CELL_W: i32 = 24 * UNIT;
