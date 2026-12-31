@@ -126,22 +126,29 @@ impl ShellView {
             s.rect(0, y, w, y2 - y, col);
         }
         // The bloom: a soft radial light in the lower middle, drawn as one
-        // rect per scan line so the edge steps by a pixel, not by a band.
+        // rect per scan line so the edge steps by a pixel, not by a band. The
+        // light is added to the field colour, so it can only brighten it.
         let cx = w / 2;
-        let cy = (h as f32 * 0.62) as i32;
-        let rx = (w as f32 * 0.42) as i32;
-        let ry = (h as f32 * 0.28) as i32;
+        let cy = (h as f32 * 0.60) as i32;
+        let rx = (w as f32 * 0.40) as i32;
+        let ry = (h as f32 * 0.26) as i32;
         for dy in -ry..ry {
             let t = dy as f32 / ry as f32;
             let half = ((1.0 - t * t).max(0.0)).sqrt();
             let iw = (rx as f32 * half) as i32;
             if iw <= 0 { continue; }
-            // brightest at the centre, fading to the field colour at the edge
-            let glow = (1.0 - half).powf(1.4);
-            let r = (8.0 + 40.0 * glow) as u32;
-            let g = (48.0 + 90.0 * glow) as u32;
-            let b = (110.0 + 90.0 * glow) as u32;
-            s.rect(cx - iw, cy + dy, iw * 2, 1, (r << 16) | (g << 8) | b);
+            let y = cy + dy;
+            // field colour for this row, the same ramp the bands use
+            let f = ((y as f32 / h as f32) * (bands - 1) as f32) as i32;
+            let ft = f as f32 / (bands - 1) as f32;
+            let fr = 8.0 + 22.0 * (1.0 - ft);
+            let fg = 48.0 + 70.0 * (1.0 - ft);
+            let fb = 110.0 + 80.0 * (1.0 - ft);
+            let glow = half.powf(1.8);
+            let r = (fr + 70.0 * glow) as u32;
+            let g = (fg + 90.0 * glow) as u32;
+            let b = (fb + 70.0 * glow) as u32;
+            s.rect(cx - iw, y, iw * 2, 1, (r.min(255) << 16) | (g.min(255) << 8) | b.min(255));
         }
     }
 
