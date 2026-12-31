@@ -180,6 +180,25 @@ impl ShellView {
             }
         }
 
+        // Tray: network, volume and battery, in the strip left of the clock.
+        {
+            let cell_w = self.taskbar.tray.w / crate::icons_data::TRAY.len() as i32;
+            let unit = (cell_w.min(self.taskbar.tray.h) / crate::icons_data::SIZE).max(1);
+            let drawn = unit * crate::icons_data::SIZE;
+            for (i, rows) in crate::icons_data::TRAY.iter().enumerate() {
+                let cell_x = self.taskbar.tray.x + i as i32 * cell_w;
+                let ox = cell_x + (cell_w - drawn) / 2;
+                let oy = self.taskbar.tray.y + (self.taskbar.tray.h - drawn) / 2;
+                for y in 0..crate::icons_data::SIZE {
+                    for x in 0..crate::icons_data::SIZE {
+                        if rows[y as usize].as_bytes()[x as usize] == b'#' {
+                            s.rect(ox + x * unit, oy + y * unit, unit, unit, p.text_muted);
+                        }
+                    }
+                }
+            }
+        }
+
         // Clock: time over date, right aligned in the tray.
         let (hh, mm) = self.clock;
         let (dd, mo) = self.date;

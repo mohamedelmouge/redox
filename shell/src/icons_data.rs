@@ -109,6 +109,68 @@ const SETTINGS: [&str; 16] = [
         "................",
 ];
 
+
+/// The tray glyphs, drawn in the strip left of the clock: network, volume,
+/// battery. Same 16x16 text masks as the desktop icons.
+pub const TRAY: [&'static [&'static str; N]; 3] = [&NETWORK, &VOLUME, &BATTERY];
+
+const NETWORK: [&str; N] = [
+    "................",
+    "................",
+    "....########....",
+    "..##........##..",
+    "................",
+    "....########....",
+    "..##........##..",
+    "................",
+    "......####......",
+    "....##....##....",
+    "................",
+    "......####......",
+    ".......##.......",
+    "................",
+    "................",
+    "................",
+];
+
+const VOLUME: [&str; N] = [
+    "................",
+    "................",
+    "......#.........",
+    ".....##.....#...",
+    "....###.....#...",
+    "...####..#..#...",
+    "...####..#..#...",
+    "...####..#..#...",
+    "...####..#..#...",
+    "...####..#..#...",
+    "....###.....#...",
+    ".....##.....#...",
+    "......#.........",
+    "................",
+    "................",
+    "................",
+];
+
+const BATTERY: [&str; N] = [
+    "................",
+    "................",
+    "................",
+    "................",
+    "..###########...",
+    "..#.........#.#.",
+    "..#..#####..#.#.",
+    "..#..#####..#.#.",
+    "..#.........#.#.",
+    "..###########...",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+];
+
 /// Icons by the number `desktop::ICONS` uses. `1` is the terminal, and the
 /// numbering follows the desktop's own order.
 pub const ICONS: [Icon; 5] = [
@@ -163,6 +225,18 @@ mod tests {
             assert!(lit_count > 20, "{} has only {lit_count} lit pixels", icon.name);
             // The outer ring stays empty so icons do not touch their neighbours.
             assert!(!lit(icon, 0, 0) && !lit(icon, SIZE - 1, SIZE - 1));
+        }
+    }
+
+    #[test]
+    fn tray_glyphs_are_sixteen_by_sixteen_too() {
+        for (i, rows) in TRAY.iter().enumerate() {
+            assert_eq!(rows.len(), SIZE as usize, "tray {i} rows");
+            for (y, row) in rows.iter().enumerate() {
+                assert_eq!(row.len(), SIZE as usize, "tray {i} row {y}");
+            }
+            let lit_count: usize = rows.iter().map(|r| r.chars().filter(|c| *c == '#').count()).sum();
+            assert!(lit_count > 15, "tray {i} has only {lit_count} lit pixels");
         }
     }
 
