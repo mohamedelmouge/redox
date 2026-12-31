@@ -55,6 +55,11 @@ jobs:
           export RUSTFLAGS="-L $PREFIX/x86_64-unknown-redox/lib"
           export LD_LIBRARY_PATH="$PREFIX/clang-install/lib:$PREFIX/rust-install/lib:${LD_LIBRARY_PATH:-}"
           cd /tmp/src/orbital-5dd55e2b97
+          # base ships the lock from the same week; start from it so the shared
+          # crates land where base put them (libredox 0.1.25, libc 0.2.191)
+          # instead of on the newest release of each.
+          cp /tmp/src/base-3f3e9c80aca7/Cargo.lock Cargo.lock
+          cargo update -p libc --precise 0.2.192 || true
           cargo build --target x86_64-unknown-redox --release
       - uses: actions/upload-artifact@v4
         if: always()
