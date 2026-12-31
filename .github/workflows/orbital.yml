@@ -55,12 +55,23 @@ jobs:
           export RUSTFLAGS="-L $PREFIX/x86_64-unknown-redox/lib"
           export LD_LIBRARY_PATH="$PREFIX/clang-install/lib:$PREFIX/rust-install/lib:${LD_LIBRARY_PATH:-}"
           cd /tmp/src/orbital-5dd55e2b97
-          # libc here is a git dependency (redox-os/liblibc), so a version pin
-          # on it cannot resolve. libredox is the crate that has to come back
-          # to base's 0.1.25: 0.2.x re-exports libc constants this libc does
-          # not define.
-          cargo update -p libredox --precise 0.1.25 || echo "libredox pin failed"
+          # Start from base's lock: it pins libc to crates.io (whose redox
+          # module has UTIME_NOW/UTIME_OMIT that libredox re-exports) and
+          # libredox to 0.1.25. Its orbclient entry points at a git checkout,
+          # and mixing that with orbital's crates.io orbclient puts two
+          # incompatible versions in the graph, so drop that one entry and let
+          # cargo resolve orbclient from crates.io for everyone.
+          cp /tmp/src/base-3f3e9c80aca7/Cargo.lock Cargo.lock
+          python3 - <<'PYLOCK'
+          import re
+          text = open('Cargo.lock').read()
+          blocks = text.split('[[package]]')
+          keep = [b for b in blocks if not (re.search(r'name = "orbclient"', b) and 'git+' in b)]
+          open('Cargo.lock', 'w').write('[[package]]'.join(keep))
+          print('dropped the git orbclient entry' if len(keep) != len(blocks) else 'no git orbclient entry')
+          PYLOCK
           grep -A1 'name = "libredox"' Cargo.lock
+          grep -A1 'name = "libc"' Cargo.lock
           cargo build --target x86_64-unknown-redox --release
       - uses: actions/upload-artifact@v4
         if: always()
