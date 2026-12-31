@@ -55,6 +55,9 @@ jobs:
           export RUSTFLAGS="-L $PREFIX/x86_64-unknown-redox/lib"
           export LD_LIBRARY_PATH="$PREFIX/clang-install/lib:$PREFIX/rust-install/lib:${LD_LIBRARY_PATH:-}"
           cd /tmp/src/orbital-a6132b1c2a
+          # The minimise button, and the window-list work that follows it, live
+          # in this patch so the source stays reviewable next to its diff.
+          patch -p1 < "$GITHUB_WORKSPACE/docs/desktop/patches/orbital-minimise.patch"
           # Start from base's lock: it pins libc to crates.io (whose redox
           # module has UTIME_NOW/UTIME_OMIT that libredox re-exports) and
           # libredox to 0.1.25. Its orbclient entry points at a git checkout,

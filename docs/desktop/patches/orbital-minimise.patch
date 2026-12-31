@@ -1,0 +1,63 @@
+Minimise button for the 2026 orbital (mirror commit a6132b1c2a).
+Apply from the orbital source root with: patch -p1 < orbital-minimise.patch
+--- a/src/window.rs	2026-09-30 02:18:52.000000000 +0300
++++ b/src/window.rs	2026-12-31 17:54:33.482332493 +0200
+@@ -162,6 +162,12 @@
+         !self.borderless && self.btn_contains(x, y, 1)
+     }
+ 
++    /// The minimise button sits left of maximise, in the third slot that
++    /// `btn_contains` already accounts for.
++    pub fn min_contains(&self, x: i32, y: i32) -> bool {
++        !self.borderless && self.btn_contains(x, y, 3)
++    }
++
+     fn btn_contains(&self, x: i32, y: i32, nth: u32) -> bool {
+         x >= self.x.saturating_add_unsigned(max(
+             6 * self.scale,
+@@ -239,6 +245,22 @@
+                 }
+             }
+ 
++            // Minimise: no image ships for this button, so draw the bar
++            // itself in the title text colour.
++            x = max(self.x + 6, self.x + self.iwidth() - 54 * scale);
++            if x + 18 * scale <= self.x + self.iwidth() {
++                let bar = Rect::new(
++                    x + 5 * scale,
++                    title_rect.top() + 13 * scale,
++                    8 * scale,
++                    2 * scale,
++                );
++                let bar_intersect = rect.intersection(&bar);
++                if !bar_intersect.is_empty() {
++                    display.rect(&bar_intersect, bar_highlight_color);
++                }
++            }
++
+             if !self.unclosable {
+                 x = max(self.x + 6 * scale, self.x + self.iwidth() - 18 * scale);
+                 if x + 18 * scale <= self.x + self.iwidth() {
+--- a/src/scheme.rs	2026-09-30 02:18:52.000000000 +0300
++++ b/src/scheme.rs	2026-12-31 17:54:33.482332493 +0200
+@@ -1526,6 +1526,7 @@
+                     window.resizable && window.max_contains(self.cursor_x, self.cursor_y);
+                 let on_close_btn =
+                     !window.unclosable && window.close_contains(self.cursor_x, self.cursor_y);
++                let on_min_btn = window.min_contains(self.cursor_x, self.cursor_y);
+                 // pressed down
+                 if event.left && !self.cursor_left {
+                     if !on_max_btn && !on_close_btn {
+@@ -1536,6 +1537,12 @@
+                 if !event.left && self.cursor_left {
+                     if on_max_btn {
+                         Self::tile_window(&mut self.compositor, window, TilePosition::Maximized);
++                    } else if on_min_btn {
++                        // Hide it: the compositor skips hidden windows, and the
++                        // window keeps its geometry for when it comes back.
++                        if let Some(window) = self.windows.get_mut(&id) {
++                            window.hidden = true;
++                        }
+                     } else if on_close_btn {
+                         if let Some(window) = self.windows.get_mut(&id) {
+                             window.event(QuitEvent.to_event());
