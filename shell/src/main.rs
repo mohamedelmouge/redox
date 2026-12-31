@@ -75,7 +75,11 @@ fn window_list() -> Vec<(u64, bool, bool)> {
         let _h = parts.next();
         let hidden = parts.next().map(|s| s == "1").unwrap_or(false);
         let title = parts.next().unwrap_or("");
-        if title.is_empty() {
+        let _w = _w.and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
+        let _h = _h.and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
+        // A window with no title is the server's or this shell's own, and the
+        // shell's own window covers the whole screen: neither gets a button.
+        if title.is_empty() || title == "shell" {
             continue;
         }
         out.push((id, false, hidden));

@@ -125,26 +125,23 @@ impl ShellView {
             let y2 = (((i + 1) as i32 * h) / bands).max(y + 1);
             s.rect(0, y, w, y2 - y, col);
         }
-        // The bloom: three concentric ellipses of light in the lower middle.
+        // The bloom: a soft radial light in the lower middle, drawn as one
+        // rect per scan line so the edge steps by a pixel, not by a band.
         let cx = w / 2;
         let cy = (h as f32 * 0.62) as i32;
-        for (k, (rx, ry, col)) in [
-            (0.46f32, 0.30f32, 0x1E6FB8u32),
-            (0.30, 0.19, 0x3F8FD0),
-            (0.16, 0.10, 0x77BCE8),
-        ]
-        .iter()
-        .enumerate()
-        {
-            let rw = (w as f32 * rx) as i32;
-            let rh = (h as f32 * ry) as i32;
-            let steps = 24 - k * 6;
-            for i in 0..steps {
-                let t = i as f32 / steps as f32;
-                let iw = (rw as f32 * (1.0 - t * 0.5)) as i32;
-                let ih = (rh as f32 * (1.0 - t * 0.5)) as i32;
-                s.rect(cx - iw / 2, cy - ih / 2, iw.max(2), ih.max(2), *col);
-            }
+        let rx = (w as f32 * 0.42) as i32;
+        let ry = (h as f32 * 0.28) as i32;
+        for dy in -ry..ry {
+            let t = dy as f32 / ry as f32;
+            let half = ((1.0 - t * t).max(0.0)).sqrt();
+            let iw = (rx as f32 * half) as i32;
+            if iw <= 0 { continue; }
+            // brightest at the centre, fading to the field colour at the edge
+            let glow = (1.0 - half).powf(1.4);
+            let r = (8.0 + 40.0 * glow) as u32;
+            let g = (48.0 + 90.0 * glow) as u32;
+            let b = (110.0 + 90.0 * glow) as u32;
+            s.rect(cx - iw, cy + dy, iw * 2, 1, (r << 16) | (g << 8) | b);
         }
     }
 
