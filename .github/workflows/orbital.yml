@@ -54,6 +54,10 @@ jobs:
           export RUSTFLAGS="-L $PREFIX/x86_64-unknown-redox/lib"
           export LD_LIBRARY_PATH="$PREFIX/clang-install/lib:$PREFIX/rust-install/lib:${LD_LIBRARY_PATH:-}"
           cd /tmp/src/orbital-22120afd4988
+          # The newest 0.1.x libredox re-exports libc::RENAME_NOREPLACE, which
+          # the current libc no longer defines. The 2025 image was built with
+          # 0.1.10, so pin that instead of chasing the error upstream.
+          cargo update -p libredox --precise 0.1.10
           cargo build --target x86_64-unknown-redox --release
       - uses: actions/upload-artifact@v4
         if: always()
