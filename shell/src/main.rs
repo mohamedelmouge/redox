@@ -13,8 +13,9 @@ use redox_desktop_shell::theme;
 use redox_desktop_shell::desktop;
 
 use orbclient::{
-    Color, EventOption, Renderer, Window, WindowFlag, K_0, K_A, K_BKSP, K_DOWN, K_ENTER, K_ESC,
-    K_F1, K_SUPER, K_UP,
+    Color, EventOption, Renderer, Window, WindowFlag, K_0, K_1, K_2, K_3, K_4, K_5, K_6, K_7, K_8,
+    K_9, K_A, K_B, K_BKSP, K_C, K_D, K_DOWN, K_E, K_ENTER, K_ESC, K_F, K_F1, K_G, K_H, K_I, K_J,
+    K_K, K_L, K_M, K_N, K_O, K_P, K_Q, K_R, K_S, K_SUPER, K_T, K_U, K_UP, K_V, K_W, K_X, K_Y, K_Z,
 };
 use redox_desktop_shell::font5x7;
 
@@ -137,28 +138,16 @@ fn wall_clock() -> (u8, u8) {
 /// not always fill in the character for a key, so the shell reads the scancode
 /// itself; letters come out lower case.
 fn typed_char(scancode: u8) -> Option<char> {
-    const LETTERS: [char; 26] = [
-        'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r',
-        's', 't', 'u', 'v', 'w', 'x', 'y', 'z',
-    ];
-    // orbclient numbers the letter keys in alphabet order from K_A.
-    for (i, ch) in LETTERS.iter().enumerate() {
-        if scancode == K_A + i as u8 {
-            return Some(*ch);
-        }
-    }
-    // The digit row is not contiguous, so it is spelled out.
-    const DIGITS: [(u8, char); 10] = [
-        (0x0B, '0'), (0x02, '1'), (0x03, '2'), (0x04, '3'), (0x05, '4'),
-        (0x06, '5'), (0x07, '6'), (0x08, '7'), (0x09, '8'), (0x0A, '9'),
-    ];
-    let _ = K_0;
-    for (code, ch) in DIGITS {
-        if scancode == code {
-            return Some(ch);
-        }
-    }
-    None
+    Some(match scancode {
+        K_A => 'a', K_B => 'b', K_C => 'c', K_D => 'd', K_E => 'e', K_F => 'f',
+        K_G => 'g', K_H => 'h', K_I => 'i', K_J => 'j', K_K => 'k', K_L => 'l',
+        K_M => 'm', K_N => 'n', K_O => 'o', K_P => 'p', K_Q => 'q', K_R => 'r',
+        K_S => 's', K_T => 't', K_U => 'u', K_V => 'v', K_W => 'w', K_X => 'x',
+        K_Y => 'y', K_Z => 'z',
+        K_0 => '0', K_1 => '1', K_2 => '2', K_3 => '3', K_4 => '4',
+        K_5 => '5', K_6 => '6', K_7 => '7', K_8 => '8', K_9 => '9',
+        _ => return None,
+    })
 }
 
 fn launch(path: &str) {
