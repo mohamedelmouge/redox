@@ -68,7 +68,9 @@ pub fn layout_for(screen_w: i32, screen_h: i32, start: Rect, query: &str) -> Men
     let panel = Rect::new(x, y, w, h);
 
     let search = Rect::new(panel.x + theme::PAD * 2, panel.y + theme::PAD * 2, panel.w - theme::PAD * 4, 9 * theme::UNIT);
-    let grid_top = search.bottom() + theme::PAD * 3;
+    // Room for the "Pinned" caption drawn above the grid: a real typeface is
+    // taller than the 5x7 table was, and the caption must not touch the tiles.
+    let grid_top = search.bottom() + theme::PAD * 4;
     let footer = Rect::new(panel.x, panel.bottom() - 12 * theme::UNIT, panel.w, 12 * theme::UNIT);
 
     let cols = COLUMNS as i32;
