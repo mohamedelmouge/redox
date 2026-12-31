@@ -59,7 +59,14 @@ $(PREFIX)/clang-install: $(PREFIX)/clang-install.tar.gz
 	tar -xzf "$<" -C "$@" --strip-components=1 --no-same-owner
 	touch "$@"
 
-$(PREFIX)/relibc-install: $(PREFIX)/relibc | $(PREFIX)/rust-install $(PREFIX)/clang-install $(CONTAINER_TAG)
+# Same for gcc-install: relibc's build scripts ask for x86_64-unknown-redox-gcc by
+# name, and this tree only ever builds gcc from source, never unpacks the tarball.
+$(PREFIX)/gcc-install: $(PREFIX)/gcc-install.tar.gz
+	mkdir -p "$@"
+	tar -xzf "$<" -C "$@" --strip-components=1 --no-same-owner
+	touch "$@"
+
+$(PREFIX)/relibc-install: $(PREFIX)/relibc | $(PREFIX)/rust-install $(PREFIX)/clang-install $(PREFIX)/gcc-install $(CONTAINER_TAG)
 ifeq ($(PODMAN_BUILD),1)
 	$(PODMAN_RUN) make $@
 else
@@ -77,8 +84,8 @@ else
 	fi
 	cp -r "$(PREFIX)/rust-install/lib/rustlib/$(HOST_TARGET)/lib/" "$@.partial/lib/rustlib/$(HOST_TARGET)/"
 	cd "$<" && \
-	export PATH="$(ROOT)/$@.partial/bin:$$PATH" && \
-	export LD_LIBRARY_PATH="$(ROOT)/$(PREFIX)/clang-install/lib:$${LD_LIBRARY_PATH:-}" && \
+	export PATH="$(ROOT)/$@.partial/bin:$(ROOT)/$(PREFIX)/gcc-install/bin:$$PATH" && \
+	export LD_LIBRARY_PATH="$(ROOT)/$(PREFIX)/gcc-install/lib:$(ROOT)/$(PREFIX)/gcc-install/lib64:$(ROOT)/$(PREFIX)/clang-install/lib:$${LD_LIBRARY_PATH:-}" && \
 	export CARGO="env -u CARGO cargo" && \
 	$(MAKE) clean && \
 	$(MAKE) -j `$(NPROC)` all && \
