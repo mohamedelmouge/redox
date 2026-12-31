@@ -54,14 +54,11 @@ jobs:
           export RUSTFLAGS="-L $PREFIX/x86_64-unknown-redox/lib"
           export LD_LIBRARY_PATH="$PREFIX/clang-install/lib:$PREFIX/rust-install/lib:${LD_LIBRARY_PATH:-}"
           cd /tmp/src/orbital-22120afd4988
-          # libredox re-exports libc::RENAME_NOREPLACE, and libc only defines
-          # it for redox from 0.2.18x on. The resolver had picked 0.2.178, so
-          # take a libc that has the constant rather than downgrade libredox
-          # (redox-scheme needs libredox >= 0.1.11).
-          cargo update -p libc --precise 0.2.192
-          # drm-ffi 0.9.1 (Feb 2026) writes a field drm-sys 0.8 does not have;
-          # 0.9.0 is the pair that shipped with this vintage.
-          cargo update -p drm-ffi --precise 0.9.0
+          # Resolving today gives today's crates, and the 2025 sources do not
+          # compile against them (libc dropped a constant, drm-ffi and rustix
+          # moved on). base ships the lock file from the same day, so seed the
+          # build with it and let cargo add only what orbital needs on top.
+          cp /tmp/src/base-cad42ae3010c/Cargo.lock Cargo.lock
           cargo build --target x86_64-unknown-redox --release
       - uses: actions/upload-artifact@v4
         if: always()
