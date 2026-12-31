@@ -9,6 +9,20 @@ pub type Color = u32;
 pub trait Surface {
     fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, color: Color);
     fn text(&mut self, x: i32, y: i32, size: i32, color: Color, text: &str);
+
+    /// How wide `text` will be at this size. The default follows the bitmap
+    /// table, which is what a surface with no font file draws with; a surface
+    /// with a real face overrides both this and `text_on`.
+    fn text_width(&self, size: i32, text: &str) -> i32 {
+        crate::font5x7::text_width(text, (size / crate::font5x7::GLYPH_H).max(1))
+    }
+
+    /// Text drawn over a known background colour, so a surface with a real face
+    /// can blend the glyph edges into it. A surface without one just draws.
+    fn text_on(&mut self, x: i32, y: i32, size: i32, color: Color, backdrop: Color, text: &str) {
+        let _ = backdrop;
+        self.text(x, y, size, color, text);
+    }
 }
 
 /// A surface that only records what was drawn, for tests.
@@ -24,6 +38,11 @@ impl Surface for Recorder {
     }
     fn text(&mut self, x: i32, y: i32, size: i32, color: Color, text: &str) {
         self.texts.push((x, y, size, color, text.to_string()));
+    }
+    fn text_width(&self, size: i32, text: &str) -> i32 {
+        // The recorder keeps the bitmap table's widths so layout tests stay
+        // independent of whichever font the image happens to carry.
+        crate::font5x7::text_width(text, (size / crate::font5x7::GLYPH_H).max(1))
     }
 }
 

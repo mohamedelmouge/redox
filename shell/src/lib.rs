@@ -5,6 +5,7 @@
 //! modules into one file for delivery.
 
 pub mod desktop;
+pub mod face;
 pub mod font5x7;
 pub mod icons;
 pub mod panel;

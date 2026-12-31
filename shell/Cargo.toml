@@ -9,3 +9,6 @@ name = "redox_desktop_shell"
 path = "src/lib.rs"
 [dependencies]
 orbclient = "0.3"
+# Rasterizes the TrueType face the chrome draws with; pure Rust, no orbclient
+# version of its own (orbfont 0.4 pulls orbclient 0.4, which would clash).
+rusttype = "0.9"

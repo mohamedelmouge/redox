@@ -172,7 +172,7 @@ impl ShellView {
             draw_icon_glyph(s, ir, desktop::ICONS[i].icon, p.on_accent, p.accent);
             let lr = desktop::label_rect(cell);
             let col = if sel { p.on_accent } else { p.on_accent };
-            s.text(lr.x + 2, lr.y, 11, col, desktop::ICONS[i].label);
+            s.text_on(lr.x + 2, lr.y, 11, col, p.accent, desktop::ICONS[i].label);
         }
 
         // Taskbar: one flat strip with a hairline on top, controls centred.
@@ -215,10 +215,10 @@ impl ShellView {
         let (dd, mo) = self.date;
         let time = format!("{:02}:{:02}", hh, mm);
         let date = format!("{:02}/{:02}", dd, mo);
-        let time_w = (time.len() as i32) * crate::font5x7::ADVANCE * 2;
-        let date_w = (date.len() as i32) * crate::font5x7::ADVANCE * 2;
-        s.text(self.taskbar.clock.x + self.taskbar.clock.w - time_w - 6, self.taskbar.clock.y + 4, 13, p.text, &time);
-        s.text(self.taskbar.clock.x + self.taskbar.clock.w - date_w - 6, self.taskbar.clock.y + 20, 11, p.text_muted, &date);
+        let time_w = s.text_width(13, &time);
+        let date_w = s.text_width(11, &date);
+        s.text_on(self.taskbar.clock.x + self.taskbar.clock.w - time_w - 6, self.taskbar.clock.y + 4, 13, p.text, p.surface, &time);
+        s.text_on(self.taskbar.clock.x + self.taskbar.clock.w - date_w - 6, self.taskbar.clock.y + 20, 11, p.text_muted, p.surface, &date);
 
         if self.menu_open {
             self.paint_menu(s);
@@ -237,10 +237,10 @@ impl ShellView {
         s.rect(m.search.x, m.search.y, m.search.w, m.search.h, p.surface_hover);
         let field_text = if self.menu_query.is_empty() { "Search" } else { self.menu_query.as_str() };
         let field_col = if self.menu_query.is_empty() { p.text_muted } else { p.text };
-        s.text(m.search.x + 8, m.search.y + (m.search.h - crate::font5x7::GLYPH_H) / 2, 11, field_col, field_text);
+        s.text_on(m.search.x + 8, m.search.y + (m.search.h - 11) / 2, 11, field_col, p.surface_hover, field_text);
 
         // "Pinned" caption above the grid.
-        s.text(m.panel.x + theme::PAD * 2, m.search.bottom() + theme::PAD, 13, p.text, "Pinned");
+        s.text_on(m.panel.x + theme::PAD * 2, m.search.bottom() + theme::PAD, 13, p.text, p.surface, "Pinned");
 
         for (i, r) in m.rows.iter().enumerate() {
             let Some(app) = m.app_at(i) else { continue };
@@ -252,19 +252,20 @@ impl ShellView {
             let tile = crate::panel::Rect::new(r.x + (r.w - 32) / 2, r.y + 8, 32, 32);
             draw_icon_glyph(s, tile, startmenu::APPS[app].icon, fg, p.surface);
             let label = startmenu::APPS[app].label;
-            let label_w = (label.len() as i32) * crate::font5x7::ADVANCE;
-            s.text(r.x + (r.w - label_w) / 2, tile.bottom() + 8, 11, fg, label);
+            let label_w = s.text_width(11, label);
+            let label_bg = if selected { p.accent } else { p.surface };
+            s.text_on(r.x + (r.w - label_w) / 2, tile.bottom() + 8, 11, fg, label_bg, label);
         }
 
         // What the search field found, said in words when it found nothing.
         if m.items.is_empty() {
-            s.text(m.panel.x + theme::PAD * 2, m.search.bottom() + 4 * theme::UNIT, 13, p.text_muted, "No matches");
+            s.text_on(m.panel.x + theme::PAD * 2, m.search.bottom() + 4 * theme::UNIT, 13, p.text_muted, p.surface, "No matches");
         }
 
         // Footer: the user on the left, power on the right.
         s.rect(m.footer.x, m.footer.y, m.footer.w, m.footer.h, p.surface);
         s.rect(m.footer.x, m.footer.y, m.footer.w, 1, p.border);
-        s.text(m.footer.x + theme::PAD * 2, m.footer.y + 10, 13, p.text, "user");
+        s.text_on(m.footer.x + theme::PAD * 2, m.footer.y + 10, 13, p.text, p.surface, "user");
 
         let power_selected = self.menu_selected == Some(self.menu.items.len());
         let pbg = if power_selected { p.accent } else { p.surface_hover };

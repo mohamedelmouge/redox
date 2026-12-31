@@ -17,10 +17,26 @@ use orbclient::{
     K_9, K_A, K_B, K_BKSP, K_C, K_D, K_DOWN, K_E, K_ENTER, K_ESC, K_F, K_F1, K_G, K_H, K_I, K_J,
     K_K, K_L, K_M, K_N, K_O, K_P, K_Q, K_R, K_S, K_SUPER, K_T, K_U, K_UP, K_V, K_W, K_X, K_Y, K_Z,
 };
+use redox_desktop_shell::face;
 use redox_desktop_shell::font5x7;
 
 struct OrbitalSurface<'a> {
     window: &'a mut Window,
+    /// The typeface the chrome draws with. `None` when the image carries no
+    /// font file, and then every label falls back to the 5x7 bitmap table.
+    face: Option<&'a face::Face>,
+}
+
+/// `backdrop` where the glyph covers nothing, `ink` where it covers fully, and
+/// a straight blend of the two in between.
+fn blend(backdrop: ShellColor, ink: ShellColor, cov: u8) -> ShellColor {
+    let a = cov as u32;
+    let mix = |shift: u32| {
+        let b = (backdrop >> shift) & 0xFF;
+        let i = (ink >> shift) & 0xFF;
+        ((b * (255 - a) + i * a) / 255) & 0xFF
+    };
+    (mix(16) << 16) | (mix(8) << 8) | mix(0)
 }
 
 fn to_color(c: ShellColor) -> Color {
@@ -35,8 +51,8 @@ impl<'a> Surface for OrbitalSurface<'a> {
         self.window.rect(x, y, w as u32, h as u32, to_color(color));
     }
 
-    /// Text is drawn from the shell's own 5x7 glyph table, one scaled rect per
-    /// lit pixel, so the chrome never depends on a font file being installed.
+    /// The bitmap fallback: one scaled rect per lit pixel, used only when the
+    /// image has no font file.
     fn text(&mut self, x: i32, y: i32, size: i32, color: ShellColor, text: &str) {
         let scale = (size / font5x7::GLYPH_H).max(1);
         let mut cx = x;
@@ -57,6 +73,30 @@ impl<'a> Surface for OrbitalSurface<'a> {
                 }
             }
             cx += font5x7::ADVANCE * scale;
+        }
+    }
+
+    fn text_width(&self, size: i32, text: &str) -> i32 {
+        match &self.face {
+            Some(f) => f.text_width(size, text),
+            None => font5x7::text_width(text, (size / font5x7::GLYPH_H).max(1)),
+        }
+    }
+
+    /// Real text: the face's coverage blended into the colour already under it,
+    /// one pixel at a time, so the edges are smooth instead of stepped.
+    fn text_on(&mut self, x: i32, y: i32, size: i32, color: ShellColor, backdrop: ShellColor, text: &str) {
+        let Some(f) = self.face else {
+            self.text(x, y, size, color, text);
+            return;
+        };
+        let baseline = y + f.ascent(size);
+        let mut px: Vec<(i32, i32, ShellColor)> = Vec::new();
+        f.draw(size, x, baseline, text, |gx, gy, cov| {
+            px.push((gx, gy, blend(backdrop, color, cov)));
+        });
+        for (gx, gy, c) in px {
+            self.window.rect(gx, gy, 1, 1, to_color(c));
         }
     }
 }
@@ -180,6 +220,17 @@ fn main() {
     };
     window.set(to_color(theme::LIGHT.desktop_bg));
 
+    let face = match face::Face::from_image() {
+        Some((f, path)) => {
+            eprintln!("redox-desktop-shell: chrome font {path}");
+            Some(f)
+        }
+        None => {
+            eprintln!("redox-desktop-shell: no font file in the image, using the bitmap table");
+            None
+        }
+    };
+
     let mut view = ShellView::new(
         window.width() as i32,
         window.height() as i32,
@@ -202,7 +253,7 @@ fn main() {
         }
 
         if dirty {
-            let mut s = OrbitalSurface { window: &mut window };
+            let mut s = OrbitalSurface { window: &mut window, face: face.as_ref() };
             view.paint(&mut s);
             window.update();
             dirty = false;

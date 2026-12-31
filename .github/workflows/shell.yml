@@ -55,4 +55,7 @@ jobs:
             export PATH="$HOME/.cargo/bin:$PATH"
           fi
           rustc --version
-          rustc --edition 2021 --test shell/src/lib.rs -o /tmp/shell-tests && /tmp/shell-tests
+          # The library now pulls a crate (rusttype) for its font module, so the
+          # tests go through cargo, on the host target, without the redox
+          # RUSTFLAGS the build step exported.
+          RUSTFLAGS="" cargo test --lib --manifest-path shell/Cargo.toml
