@@ -191,6 +191,7 @@ fn main() {
                     if !key.pressed {
                         continue;
                     }
+                    view.last_key = Some(key.scancode);
                     match key.scancode {
                         K_SUPER => {
                             view.menu_toggle();
