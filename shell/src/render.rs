@@ -25,6 +25,45 @@ pub struct ShellView {
     pub menu_query: String,
 }
 
+/// One desktop icon: the 16x16 mask from `icons_data`, scaled to the tile and
+/// drawn one rectangle per lit pixel. `ink` is the shape, `paper` is unused by
+/// the masks today and kept so a two-tone icon can be added without changing
+/// every call site.
+fn draw_icon_glyph(s: &mut dyn Surface, r: crate::panel::Rect, id: u8, ink: u32, paper: u32) {
+    let _ = paper;
+    let Some(icon) = crate::icons_data::icon(id) else {
+        return;
+    };
+    let unit = (r.w / crate::icons_data::SIZE).max(1);
+    let drawn = unit * crate::icons_data::SIZE;
+    let ox = r.x + (r.w - drawn) / 2;
+    let oy = r.y + (r.h - drawn) / 2;
+    for y in 0..crate::icons_data::SIZE {
+        for x in 0..crate::icons_data::SIZE {
+            if crate::icons_data::lit(icon, x, y) {
+                s.rect(ox + x * unit, oy + y * unit, unit, unit, ink);
+            }
+        }
+    }
+}
+
+pub struct ShellView {
+    pub w: i32,
+    pub h: i32,
+    pub palette: Palette,
+    pub taskbar: TaskbarLayout,
+    pub menu_open: bool,
+    pub menu: MenuLayout,
+    pub desktop: DesktopState,
+    pub clock: (u8, u8),
+    /// Day and month for the date line under the clock, 1-based.
+    pub date: (u8, u8),
+    /// Which menu entry the keyboard is on, when the menu is open.
+    pub menu_selected: Option<usize>,
+    /// What has been typed into the Start panel's search field.
+    pub menu_query: String,
+}
+
 /// One mark per desktop icon, drawn from rectangles so the shell needs no image
 /// files and no font beyond its own. `id` is the number in `desktop::ICONS`.
 fn draw_icon_glyph(s: &mut dyn Surface, r: crate::panel::Rect, id: u8, ink: u32, paper: u32) {
