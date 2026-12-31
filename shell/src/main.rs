@@ -12,7 +12,7 @@ use redox_desktop_shell::taskbar::TaskbarHit;
 use redox_desktop_shell::theme;
 use redox_desktop_shell::desktop;
 
-use orbclient::{Color, EventOption, Renderer, Window};
+use orbclient::{Color, EventOption, Renderer, Window, K_DOWN, K_ENTER, K_ESC, K_SUPER, K_UP};
 use redox_desktop_shell::font5x7;
 
 struct OrbitalSurface<'a> {
@@ -153,7 +153,7 @@ fn main() {
                     let (x, y) = pointer;
                     match view.taskbar.hit(x, y) {
                         TaskbarHit::Start => {
-                            view.menu_open = !view.menu_open;
+                            view.menu_toggle();
                             dirty = true;
                         }
                         TaskbarHit::Window(_) => {
@@ -182,6 +182,45 @@ fn main() {
                                 dirty = true;
                             }
                         }
+                    }
+                }
+                EventOption::Key(key) => {
+                    // Keyboard reaches the shell even when no pointer is
+                    // available, so the menu has to be usable from it: Super or
+                    // Escape toggles, the arrows move, Enter launches.
+                    if !key.pressed {
+                        continue;
+                    }
+                    match key.scancode {
+                        K_SUPER => {
+                            view.menu_toggle();
+                            dirty = true;
+                        }
+                        K_ESC => {
+                            if view.menu_open {
+                                view.menu_toggle();
+                                dirty = true;
+                            }
+                        }
+                        K_UP if view.menu_open => {
+                            view.menu_move(-1);
+                            dirty = true;
+                        }
+                        K_DOWN if view.menu_open => {
+                            view.menu_move(1);
+                            dirty = true;
+                        }
+                        K_ENTER if view.menu_open => {
+                            if let Some(action) = view.menu_activate() {
+                                match action {
+                                    Action::Launch(path) => launch(path),
+                                    Action::Power => {}
+                                }
+                            }
+                            view.menu_toggle();
+                            dirty = true;
+                        }
+                        _ => {}
                     }
                 }
                 EventOption::Quit(_) => break 'outer,

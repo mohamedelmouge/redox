@@ -17,6 +17,8 @@ pub struct ShellView {
     pub menu: MenuLayout,
     pub desktop: DesktopState,
     pub clock: (u8, u8),
+    /// Which menu entry the keyboard is on, when the menu is open.
+    pub menu_selected: Option<usize>,
 }
 
 /// One mark per desktop icon, drawn from rectangles so the shell needs no image
@@ -57,14 +59,17 @@ fn draw_icon_glyph(s: &mut dyn Surface, r: crate::panel::Rect, id: u8, p: Palett
                 s.rect(r.x + 6 * u + i * u, r.y + 9 * u - i * u, u, u, ink);
             }
         }
-        // Settings: a gear, four teeth around a hub.
+        // Settings: a ring with four teeth and a hollow centre.
         _ => {
-            s.rect(r.x + 7 * u, r.y + 3 * u, 2 * u, 3 * u, ink);
-            s.rect(r.x + 7 * u, r.y + 10 * u, 2 * u, 3 * u, ink);
-            s.rect(r.x + 3 * u, r.y + 7 * u, 3 * u, 2 * u, ink);
-            s.rect(r.x + 10 * u, r.y + 7 * u, 3 * u, 2 * u, ink);
-            s.rect(r.x + 6 * u, r.y + 6 * u, 4 * u, 4 * u, ink);
-            s.rect(r.x + 7 * u, r.y + 7 * u, 2 * u, 2 * u, p.surface);
+            // ring: outer square minus the middle
+            s.rect(r.x + 5 * u, r.y + 4 * u, 6 * u, 8 * u, ink);
+            s.rect(r.x + 4 * u, r.y + 5 * u, 8 * u, 6 * u, ink);
+            s.rect(r.x + 6 * u, r.y + 6 * u, 4 * u, 4 * u, p.surface);
+            // teeth at the four compass points
+            s.rect(r.x + 7 * u, r.y + 2 * u, 2 * u, 2 * u, ink);
+            s.rect(r.x + 7 * u, r.y + 12 * u, 2 * u, 2 * u, ink);
+            s.rect(r.x + 2 * u, r.y + 7 * u, 2 * u, 2 * u, ink);
+            s.rect(r.x + 12 * u, r.y + 7 * u, 2 * u, 2 * u, ink);
         }
     }
 }
@@ -82,6 +87,7 @@ impl ShellView {
             menu,
             desktop: DesktopState::default(),
             clock: (0, 0),
+            menu_selected: None,
         }
     }
 
@@ -147,12 +153,39 @@ impl ShellView {
         s.rect(m.panel.x, m.panel.y, m.panel.w, m.panel.h, p.surface);
         s.rect(m.panel.x, m.panel.y, m.panel.w, 1, p.border);
         for (i, r) in m.rows.iter().enumerate() {
-            s.rect(r.x, r.y, r.w, r.h, p.surface);
-            s.rect(r.x + 4, r.y + 6, 16, 16, p.accent);
-            s.text(r.x + 28, r.y + 8, 13, p.text, startmenu::APPS[i].label);
+            let selected = self.menu_selected == Some(i);
+            let bg = if selected { p.accent } else { p.surface };
+            let fg = if selected { p.on_accent } else { p.text };
+            s.rect(r.x, r.y, r.w, r.h, bg);
+            s.rect(r.x + 4, r.y + 6, 16, 16, fg);
+            s.text(r.x + 28, r.y + 8, 13, fg, startmenu::APPS[i].label);
         }
-        s.rect(m.power.x, m.power.y, m.power.w, m.power.h, p.surface_hover);
-        s.text(m.power.x + 8, m.power.y + 8, 13, p.text, "Power");
+        let power_selected = self.menu_selected == Some(startmenu::APPS.len());
+        let pbg = if power_selected { p.accent } else { p.surface_hover };
+        let pfg = if power_selected { p.on_accent } else { p.text };
+        s.rect(m.power.x, m.power.y, m.power.w, m.power.h, pbg);
+        s.text(m.power.x + 8, m.power.y + 8, 13, pfg, "Power");
+    }
+}
+
+impl ShellView {
+    /// Move the keyboard selection through the menu, wrapping at both ends.
+    pub fn menu_move(&mut self, delta: i32) {
+        let n = self.menu.selectable() as i32;
+        let current = self.menu_selected.map(|i| i as i32).unwrap_or(-1);
+        let next = (current + delta).rem_euclid(n);
+        self.menu_selected = Some(next as usize);
+    }
+
+    /// The action the keyboard selection points at.
+    pub fn menu_activate(&self) -> Option<startmenu::Action> {
+        self.menu_selected.and_then(|i| self.menu.action_at(i))
+    }
+
+    /// Open or close the menu from the keyboard, keeping the selection honest.
+    pub fn menu_toggle(&mut self) {
+        self.menu_open = !self.menu_open;
+        self.menu_selected = if self.menu_open { Some(0) } else { None };
     }
 }
 
@@ -221,5 +254,39 @@ mod tests {
         let mut r = Recorder::default();
         v.paint(&mut r);
         assert!(r.rects.iter().any(|x| x.4 == v.palette.accent && x.2 > 2));
+    }
+
+    #[test]
+    fn keyboard_opens_the_menu_on_the_first_entry() {
+        let mut v = ShellView::new(1024, 768, &[], theme::Theme::Light);
+        assert!(!v.menu_open);
+        v.menu_toggle();
+        assert!(v.menu_open);
+        assert_eq!(v.menu_selected, Some(0));
+        v.menu_toggle();
+        assert!(!v.menu_open);
+        assert_eq!(v.menu_selected, None);
+    }
+
+    #[test]
+    fn keyboard_selection_wraps_through_power() {
+        let mut v = ShellView::new(1024, 768, &[], theme::Theme::Light);
+        v.menu_toggle();
+        v.menu_move(-1);
+        assert_eq!(v.menu_selected, Some(startmenu::APPS.len()));
+        assert_eq!(v.menu_activate(), Some(startmenu::Action::Power));
+        v.menu_move(1);
+        assert_eq!(v.menu_selected, Some(0));
+        assert_eq!(v.menu_activate(), Some(startmenu::APPS[0].action));
+    }
+
+    #[test]
+    fn selected_menu_row_is_painted_in_the_accent_colour() {
+        let mut v = ShellView::new(1024, 768, &[], theme::Theme::Light);
+        v.menu_toggle();
+        let accent = v.palette.accent;
+        let row = v.menu.rows[0];
+        let rects = frame_rects(&v);
+        assert!(rects.iter().any(|(x, y, w, h, c)| *x == row.x && *y == row.y && *w == row.w && *h == row.h && *c == accent));
     }
 }

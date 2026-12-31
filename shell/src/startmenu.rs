@@ -60,6 +60,22 @@ pub fn layout(screen_w: i32, screen_h: i32, start: Rect) -> MenuLayout {
 }
 
 impl MenuLayout {
+    /// The action for a keyboard selection: the app rows in order, then Power.
+    pub fn action_at(&self, index: usize) -> Option<Action> {
+        if index < APPS.len() {
+            Some(APPS[index].action)
+        } else if index == APPS.len() {
+            Some(Action::Power)
+        } else {
+            None
+        }
+    }
+
+    /// How many entries the keyboard can move through, Power included.
+    pub fn selectable(&self) -> usize {
+        APPS.len() + 1
+    }
+
     pub fn hit(&self, x: i32, y: i32) -> Option<Action> {
         for (i, r) in self.rows.iter().enumerate() {
             if r.contains(x, y) { return Some(APPS[i].action); }
@@ -111,5 +127,16 @@ mod tests {
         let m = layout(120, 200, start);
         assert!(m.panel.right() <= 120);
         assert!(m.panel.y >= 0);
+    }
+
+    #[test]
+    fn keyboard_selection_reaches_every_entry_once() {
+        let (m, _) = menu();
+        assert_eq!(m.selectable(), APPS.len() + 1);
+        for i in 0..APPS.len() {
+            assert_eq!(m.action_at(i), Some(APPS[i].action));
+        }
+        assert_eq!(m.action_at(APPS.len()), Some(Action::Power));
+        assert_eq!(m.action_at(APPS.len() + 1), None);
     }
 }
