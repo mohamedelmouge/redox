@@ -18,6 +18,10 @@ pub struct ShellView {
     pub menu: MenuLayout,
     pub desktop: DesktopState,
     pub clock: (u8, u8),
+    /// What the pointer is over, so the controls can show it.
+    pub hover_start: bool,
+    pub hover_pinned: Option<usize>,
+    pub hover_row: Option<usize>,
 }
 
 impl ShellView {
@@ -33,6 +37,9 @@ impl ShellView {
             menu,
             desktop: DesktopState::default(),
             clock: (0, 0),
+            hover_start: false,
+            hover_pinned: None,
+            hover_row: None,
         }
     }
 
@@ -58,10 +65,14 @@ impl ShellView {
         // Taskbar.
         s.rect(self.taskbar.bar.x, self.taskbar.bar.y, self.taskbar.bar.w, self.taskbar.bar.h, p.surface);
         s.rect(self.taskbar.bar.x, self.taskbar.bar.y, self.taskbar.bar.w, 1, p.border);
-        s.rect(self.taskbar.start.x, self.taskbar.start.y, self.taskbar.start.w, self.taskbar.start.h, p.accent);
+        let start_bg = if self.hover_start { p.accent_hover } else { p.accent };
+        s.rect(self.taskbar.start.x, self.taskbar.start.y, self.taskbar.start.w, self.taskbar.start.h, start_bg);
         s.text(self.taskbar.start.x + 8, self.taskbar.start.y + 7, 13, p.on_accent, "Start");
 
         for (i, r) in self.taskbar.pinned.iter().enumerate() {
+            if self.hover_pinned == Some(i) {
+                s.rect(r.x, r.y, r.w, r.h, p.surface_hover);
+            }
             let kind = crate::glyphs::PINNED.get(i).copied().unwrap_or(0);
             crate::glyphs::draw(s, kind, *r, &p);
         }
@@ -94,7 +105,8 @@ impl ShellView {
         s.rect(m.panel.x, m.panel.y, m.panel.w, m.panel.h, p.surface);
         s.rect(m.panel.x, m.panel.y, m.panel.w, 1, p.border);
         for (i, r) in m.rows.iter().enumerate() {
-            s.rect(r.x, r.y, r.w, r.h, p.surface);
+            let row_bg = if self.hover_row == Some(i) { p.surface_hover } else { p.surface };
+            s.rect(r.x, r.y, r.w, r.h, row_bg);
             let glyph = Rect::new(r.x + 4, r.y + 4, 16, 16);
             crate::glyphs::draw(s, startmenu::APPS[i].icon, glyph, &p);
             s.text(r.x + 28, r.y + 8, 13, p.text, startmenu::APPS[i].label);
@@ -169,5 +181,46 @@ mod tests {
         let mut r = Recorder::default();
         v.paint(&mut r);
         assert!(r.rects.iter().any(|x| x.4 == v.palette.accent && x.2 > 2));
+    }
+
+    fn painted(view: &ShellView) -> Recorder {
+        let mut r = Recorder::default();
+        view.paint(&mut r);
+        r
+    }
+
+    #[test]
+    fn hovering_the_start_button_changes_its_colour() {
+        let plain = ShellView::new(1024, 768, &[], theme::Theme::Light);
+        let mut hot = ShellView::new(1024, 768, &[], theme::Theme::Light);
+        hot.hover_start = true;
+
+        let find_start = |r: &Recorder, v: &ShellView| {
+            let s = v.taskbar.start;
+            r.rects
+                .iter()
+                .find(|(x, y, w, h, _)| *x == s.x && *y == s.y && *w == s.w && *h == s.h)
+                .map(|(_, _, _, _, c)| *c)
+                .expect("the start button is painted")
+        };
+
+        assert_eq!(find_start(&painted(&plain), &plain), theme::LIGHT.accent);
+        assert_eq!(find_start(&painted(&hot), &hot), theme::LIGHT.accent_hover);
+    }
+
+    #[test]
+    fn a_hovered_menu_row_uses_the_hover_colour() {
+        let mut view = ShellView::new(1024, 768, &[], theme::Theme::Light);
+        view.menu_open = true;
+        view.hover_row = Some(0);
+        let r = painted(&view);
+        let row = view.menu.rows[0];
+        let colour = r
+            .rects
+            .iter()
+            .find(|(x, y, w, h, _)| *x == row.x && *y == row.y && *w == row.w && *h == row.h)
+            .map(|(_, _, _, _, c)| *c)
+            .expect("the first row is painted");
+        assert_eq!(colour, theme::LIGHT.surface_hover);
     }
 }
