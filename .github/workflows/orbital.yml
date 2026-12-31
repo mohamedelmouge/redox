@@ -45,6 +45,10 @@ jobs:
           b=/tmp/src/base-3f3e9c80aca7
           sed -i "s|graphics-ipc = { git = \"https://gitlab.redox-os.org/redox-os/base.git\" }|graphics-ipc = { path = \"$b/drivers/graphics/graphics-ipc\" }|" $f
           sed -i "s|inputd = { git = \"https://gitlab.redox-os.org/redox-os/base.git\" }|inputd = { path = \"$b/drivers/inputd\" }|" $f
+          # base's crates take orbclient from the git repository, orbital takes
+          # it from crates.io; mixing the two puts two Event types in the graph
+          # and orbital's input loop cannot compile. Use base's source for both.
+          sed -i 's|orbclient = { version = "0.4.4", features = \["image"\] }|orbclient = { git = "https://gitlab.redox-os.org/redox-os/orbclient.git", features = ["image"] }|' $f
           grep -n 'graphics-ipc\|inputd' $f
       - name: build orbital for the redox target
         run: |
