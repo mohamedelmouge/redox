@@ -27,3 +27,4 @@ The capture script is `/workspace/tc/boot11.sh` on the build machine:
 d43043f542037b94943dafcebc80b6ce6b17dc2790378f7b06acf89b88751442  docs/desktop/boot-shell.png
 cbf800ac00c1378c6ceef5a71e31bcc83ddd8cdfbea1990de2b9261090332e02  docs/desktop/boot-console.png
 39738c7c12e7c84161d8a0263ce004559de10ff9cca6e18dc13ac10bbd372512  docs/desktop/boot-startmenu.png
+eaa3d787f7d1af61058833ca5d64ba470e226d583902b377b37dea3e56c7f8a5  docs/desktop/boot-startmenu-console.png
