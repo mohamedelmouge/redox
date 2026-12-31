@@ -59,20 +59,14 @@ $(PREFIX)/clang-install: $(PREFIX)/clang-install.tar.gz
 	tar -xzf "$<" -C "$@" --strip-components=1 --no-same-owner
 	touch "$@"
 
-# relibc's build scripts look for the cross compiler by name, so gcc-install has to
-# be unpacked and on PATH as well.
-$(PREFIX)/gcc-install: $(PREFIX)/gcc-install.tar.gz
-	mkdir -p "$@"
-	tar -xzf "$<" -C "$@" --strip-components=1 --no-same-owner
-	touch "$@"
-
-$(PREFIX)/relibc-install: $(PREFIX)/relibc | $(PREFIX)/rust-install $(PREFIX)/clang-install $(PREFIX)/gcc-install $(CONTAINER_TAG)
+$(PREFIX)/relibc-install: $(PREFIX)/relibc | $(PREFIX)/rust-install $(PREFIX)/clang-install $(CONTAINER_TAG)
 ifeq ($(PODMAN_BUILD),1)
 	$(PODMAN_RUN) make $@
 else
 	rm -rf "$@.partial" "$@"
 	cp -r "$(PREFIX)/rust-install" "$@.partial"
 	rm -rf "$@.partial/$(TARGET)/include/"*
+	mkdir -p "$@.partial/$(GNU_TARGET)/include"
 	if [ -d "$(PREFIX)/rust-install/$(GNU_TARGET)/include/c++" ]; then \
 		cp -r "$(PREFIX)/rust-install/$(GNU_TARGET)/include/c++" "$@.partial/$(GNU_TARGET)/include/c++"; \
 	elif [ -d "$(PREFIX)/gcc-install/$(GNU_TARGET)/include/c++" ]; then \
@@ -83,8 +77,8 @@ else
 	fi
 	cp -r "$(PREFIX)/rust-install/lib/rustlib/$(HOST_TARGET)/lib/" "$@.partial/lib/rustlib/$(HOST_TARGET)/"
 	cd "$<" && \
-	export PATH="$(ROOT)/$@.partial/bin:$(ROOT)/$(PREFIX)/gcc-install/bin:$$PATH" && \
-	export LD_LIBRARY_PATH="$(ROOT)/$(PREFIX)/gcc-install/lib:$(ROOT)/$(PREFIX)/gcc-install/lib64:$(ROOT)/$(PREFIX)/clang-install/lib:$${LD_LIBRARY_PATH:-}" && \
+	export PATH="$(ROOT)/$@.partial/bin:$$PATH" && \
+	export LD_LIBRARY_PATH="$(ROOT)/$(PREFIX)/clang-install/lib:$${LD_LIBRARY_PATH:-}" && \
 	export CARGO="env -u CARGO cargo" && \
 	$(MAKE) clean && \
 	$(MAKE) -j `$(NPROC)` all && \
