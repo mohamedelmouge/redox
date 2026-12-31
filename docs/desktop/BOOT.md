@@ -28,3 +28,30 @@ d43043f542037b94943dafcebc80b6ce6b17dc2790378f7b06acf89b88751442  docs/desktop/b
 cbf800ac00c1378c6ceef5a71e31bcc83ddd8cdfbea1990de2b9261090332e02  docs/desktop/boot-console.png
 433db93198f31d78e8a6e63ffb999c6b48b5b9045ed5cfd13ba33e6d6d33f8b7  docs/desktop/boot-startmenu.png
 95cfb518dd09f23f212bcafbd12fdba86e4a7ead8382f70b5cfc70eb03b1e38a  docs/desktop/boot-startmenu-console.png
+
+## The minimise button, on screen
+
+`boot-minimise.png` is a 1280x768 frame of the viewer window under the 2026
+window server built from source with `docs/desktop/patches/orbital-minimise.patch`
+applied (build 53005626134, commit 8c5174c0b). `boot-minimise-titlebar.png` is
+the same frame's title bar at 6x. The title bar shows three controls: the drawn
+minimise bar, the maximise glyph and the close button.
+
+The window is opened without a pointer: the serial console takes a login
+(`root` / `password`) and a GUI app started there opens a window in the running
+session. `cosmic-term` cannot be used for this because it draws its own
+headerbar; `viewer /usr/share/ui/background.jpg` is a server-decorated window,
+so its title bar is orbital's.
+
+Proof that the bar is the patch and not the app: the same app, the same image
+otherwise, captured under the stock 2026 window server, differs in exactly 16
+pixels - an 8x2 rectangle at x 1103..1110, y 49..50, the bar's computed
+position. Those pixels are (48,49,50) in the stock frame and (235,235,235) in
+this one.
+
+The click itself is not shown: the guest has no working pointer in QEMU, so
+"the button hides the window" is written and reviewed, not observed.
+
+Capture script: `/workspace/tc/boot16.sh w6 /workspace/tc/orb-min2.iso 'viewer /usr/share/ui/background.jpg'`
+d52cccbfe82dc8de9e5d3b29d34b21ce984889a213a25f633001eff6a70989ea  docs/desktop/boot-minimise.png
+d642397ab72bade7c59d5f5b961e698cb70cee86565949858ceb0df48c334039  docs/desktop/boot-minimise-titlebar.png
