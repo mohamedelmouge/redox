@@ -65,6 +65,14 @@ fn window_list() -> Vec<(u64, bool, bool)> {
     Vec::new()
 }
 
+/// Milliseconds since the Unix epoch, for the desktop's double-click window.
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
 fn launch(path: &str) {
     let _ = std::process::Command::new(path).spawn();
 }
@@ -115,6 +123,30 @@ fn main() {
             match event.to_option() {
                 EventOption::Mouse(mouse) => {
                     pointer = (mouse.x, mouse.y);
+                    // Hover follows the pointer: work out what it is over and
+                    // repaint only when that changes.
+                    let (x, y) = pointer;
+                    let start = view.taskbar.start.contains(x, y);
+                    let pinned = view.taskbar.pinned.iter().position(|r| r.contains(x, y));
+                    let row = if view.menu_open {
+                        view.menu.rows.iter().position(|r| r.contains(x, y))
+                    } else {
+                        None
+                    };
+                    if start != view.hover_start || pinned != view.hover_pinned || row != view.hover_row {
+                        view.hover_start = start;
+                        view.hover_pinned = pinned;
+                        view.hover_row = row;
+                        dirty = true;
+                    }
+                }
+                EventOption::Key(key) => {
+                    // Escape closes the start menu, as it does everywhere else.
+                    if key.pressed && key.character == '\u{1b}' && view.menu_open {
+                        view.menu_open = false;
+                        view.hover_row = None;
+                        dirty = true;
+                    }
                 }
                 EventOption::Button(button) => {
                     // A click is a left press: orbclient reports position and
@@ -150,7 +182,7 @@ fn main() {
                                     .enumerate()
                                     .find(|(i, _)| desktop::cell(*i, area).contains(x, y))
                                     .map(|(i, _)| i);
-                                if let Some(i) = view.desktop.click(hit, 0) {
+                                if let Some(i) = view.desktop.click(hit, now_ms()) {
                                     launch(desktop::ICONS[i].path);
                                 }
                                 dirty = true;
