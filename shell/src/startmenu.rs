@@ -32,6 +32,8 @@ pub const COLUMNS: usize = 3;
 
 pub struct MenuLayout {
     pub panel: Rect,
+    /// Indices into `APPS` that the query left visible, in grid order.
+    pub items: Vec<usize>,
     /// Search field at the top of the panel.
     pub search: Rect,
     /// One rect per app, in reading order, so keyboard order matches the grid.
@@ -41,7 +43,23 @@ pub struct MenuLayout {
     pub footer: Rect,
 }
 
+/// The apps whose label contains the query, case-insensitively. An empty query
+/// matches everything, so the unfiltered panel is just `matches("")`.
+pub fn matches(query: &str) -> Vec<usize> {
+    let q = query.trim().to_lowercase();
+    APPS.iter()
+        .enumerate()
+        .filter(|(_, a)| q.is_empty() || a.label.to_lowercase().contains(&q))
+        .map(|(i, _)| i)
+        .collect()
+}
+
 pub fn layout(screen_w: i32, screen_h: i32, start: Rect) -> MenuLayout {
+    layout_for(screen_w, screen_h, start, "")
+}
+
+pub fn layout_for(screen_w: i32, screen_h: i32, start: Rect, query: &str) -> MenuLayout {
+    let items = matches(query);
     let w = theme::MENU_W.min(screen_w - theme::PAD * 2);
     let h = theme::MENU_H.min(screen_h - theme::PAD);
     // Centred over the Start button, opening upward, kept on screen.
@@ -56,8 +74,8 @@ pub fn layout(screen_w: i32, screen_h: i32, start: Rect) -> MenuLayout {
     let cols = COLUMNS as i32;
     let cell_w = (panel.w - theme::PAD * 4 - (cols - 1) * theme::PAD) / cols;
     let cell_h = 20 * theme::UNIT;
-    let mut rows = Vec::with_capacity(APPS.len());
-    for i in 0..APPS.len() {
+    let mut rows = Vec::with_capacity(items.len());
+    for i in 0..items.len() {
         let col = (i as i32) % cols;
         let row = (i as i32) / cols;
         rows.push(Rect::new(
@@ -69,7 +87,7 @@ pub fn layout(screen_w: i32, screen_h: i32, start: Rect) -> MenuLayout {
     }
 
     let power = Rect::new(footer.right() - theme::PAD * 2 - 8 * theme::UNIT, footer.y + theme::PAD, 8 * theme::UNIT, 8 * theme::UNIT);
-    MenuLayout { panel, search, rows, power, footer }
+    MenuLayout { panel, items, search, rows, power, footer }
 }
 
 impl MenuLayout {
@@ -77,6 +95,11 @@ impl MenuLayout {
     /// nothing.
     pub fn hit(&self, x: i32, y: i32) -> Option<Action> {
         self.hit_index(x, y).and_then(|i| self.action_at(i))
+    }
+
+    /// The app index (into `APPS`) a grid row shows.
+    pub fn app_at(&self, row: usize) -> Option<usize> {
+        self.items.get(row).copied()
     }
 
     /// The same answer as an index, in the order the keyboard moves through.
@@ -95,9 +118,9 @@ impl MenuLayout {
     /// The action for a keyboard selection: the app cells in reading order,
     /// then Power.
     pub fn action_at(&self, index: usize) -> Option<Action> {
-        if index < APPS.len() {
-            Some(APPS[index].action)
-        } else if index == APPS.len() {
+        if let Some(app) = self.items.get(index) {
+            Some(APPS[*app].action)
+        } else if index == self.items.len() {
             Some(Action::Power)
         } else {
             None
@@ -106,7 +129,7 @@ impl MenuLayout {
 
     /// How many entries the keyboard can move through, Power included.
     pub fn selectable(&self) -> usize {
-        APPS.len() + 1
+        self.items.len() + 1
     }
 }
 
@@ -142,6 +165,19 @@ mod tests {
         assert!(m.power.bottom() <= m.panel.bottom());
         assert!(m.power.y >= m.footer.y);
         assert_eq!(m.selectable(), APPS.len() + 1);
+    }
+
+    #[test]
+    fn a_query_filters_the_grid_and_the_keyboard_follows_it() {
+        let t = taskbar::layout(1280, 768, &[]);
+        let m = layout_for(1280, 768, t.start, "fi");
+        assert_eq!(m.rows.len(), 1);
+        assert_eq!(m.app_at(0), Some(1)); // Files
+        assert_eq!(m.selectable(), 2); // the one app and Power
+        assert_eq!(m.action_at(1), Some(Action::Power));
+        let all = layout_for(1280, 768, t.start, "");
+        assert_eq!(all.rows.len(), APPS.len());
+        assert!(layout_for(1280, 768, t.start, "zzz").rows.is_empty());
     }
 
     #[test]

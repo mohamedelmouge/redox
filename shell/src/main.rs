@@ -12,7 +12,7 @@ use redox_desktop_shell::taskbar::TaskbarHit;
 use redox_desktop_shell::theme;
 use redox_desktop_shell::desktop;
 
-use orbclient::{Color, EventOption, Renderer, Window, WindowFlag, K_DOWN, K_ENTER, K_ESC, K_F1, K_SUPER, K_UP};
+use orbclient::{Color, EventOption, Renderer, Window, WindowFlag, K_BKSP, K_DOWN, K_ENTER, K_ESC, K_F1, K_SUPER, K_UP};
 use redox_desktop_shell::font5x7;
 
 struct OrbitalSurface<'a> {
@@ -264,6 +264,10 @@ fn main() {
                             view.menu_move(1);
                             dirty = true;
                         }
+                        K_BKSP if view.menu_open => {
+                            view.menu_backspace();
+                            dirty = true;
+                        }
                         K_ENTER if view.menu_open => {
                             if let Some(action) = view.menu_activate() {
                                 match action {
@@ -274,7 +278,14 @@ fn main() {
                             view.menu_toggle();
                             dirty = true;
                         }
-                        _ => {}
+                        _ => {
+                            // Any other key that carries a printable character
+                            // goes into the search field while the menu is up.
+                            if view.menu_open && key.character.is_ascii_graphic() {
+                                view.menu_type(key.character);
+                                dirty = true;
+                            }
+                        }
                     }
                 }
                 EventOption::Quit(_) => break 'outer,

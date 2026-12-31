@@ -21,6 +21,8 @@ pub struct ShellView {
     pub date: (u8, u8),
     /// Which menu entry the keyboard is on, when the menu is open.
     pub menu_selected: Option<usize>,
+    /// What has been typed into the Start panel's search field.
+    pub menu_query: String,
 }
 
 /// One mark per desktop icon, drawn from rectangles so the shell needs no image
@@ -102,6 +104,7 @@ impl ShellView {
             clock: (0, 0),
             date: (1, 1),
             menu_selected: None,
+            menu_query: String::new(),
         }
     }
 
@@ -230,23 +233,32 @@ impl ShellView {
         s.rect(m.panel.x, m.panel.y, m.panel.w, m.panel.h, p.surface);
         s.rect(m.panel.x, m.panel.y, m.panel.w, 1, p.border);
 
-        // Search field.
+        // Search field: what has been typed, or the placeholder when empty.
         s.rect(m.search.x, m.search.y, m.search.w, m.search.h, p.surface_hover);
-        s.text(m.search.x + 8, m.search.y + (m.search.h - crate::font5x7::GLYPH_H) / 2, 11, p.text_muted, "Search");
+        let field_text = if self.menu_query.is_empty() { "Search" } else { self.menu_query.as_str() };
+        let field_col = if self.menu_query.is_empty() { p.text_muted } else { p.text };
+        s.text(m.search.x + 8, m.search.y + (m.search.h - crate::font5x7::GLYPH_H) / 2, 11, field_col, field_text);
 
         // "Pinned" caption above the grid.
         s.text(m.panel.x + theme::PAD * 2, m.search.bottom() + theme::PAD, 13, p.text, "Pinned");
 
         for (i, r) in m.rows.iter().enumerate() {
+            let Some(app) = m.app_at(i) else { continue };
             let selected = self.menu_selected == Some(i);
             if selected {
                 s.rect(r.x, r.y, r.w, r.h, p.accent);
             }
             let fg = if selected { p.on_accent } else { p.text };
             let tile = crate::panel::Rect::new(r.x + (r.w - 32) / 2, r.y + 8, 32, 32);
-            draw_icon_glyph(s, tile, startmenu::APPS[i].icon, fg, p.surface);
-            let label_w = (startmenu::APPS[i].label.len() as i32) * crate::font5x7::ADVANCE;
-            s.text(r.x + (r.w - label_w) / 2, tile.bottom() + 8, 11, fg, startmenu::APPS[i].label);
+            draw_icon_glyph(s, tile, startmenu::APPS[app].icon, fg, p.surface);
+            let label = startmenu::APPS[app].label;
+            let label_w = (label.len() as i32) * crate::font5x7::ADVANCE;
+            s.text(r.x + (r.w - label_w) / 2, tile.bottom() + 8, 11, fg, label);
+        }
+
+        // What the search field found, said in words when it found nothing.
+        if m.items.is_empty() {
+            s.text(m.panel.x + theme::PAD * 2, m.search.bottom() + 4 * theme::UNIT, 13, p.text_muted, "No matches");
         }
 
         // Footer: the user on the left, power on the right.
@@ -254,7 +266,7 @@ impl ShellView {
         s.rect(m.footer.x, m.footer.y, m.footer.w, 1, p.border);
         s.text(m.footer.x + theme::PAD * 2, m.footer.y + 10, 13, p.text, "user");
 
-        let power_selected = self.menu_selected == Some(startmenu::APPS.len());
+        let power_selected = self.menu_selected == Some(self.menu.items.len());
         let pbg = if power_selected { p.accent } else { p.surface_hover };
         let pfg = if power_selected { p.on_accent } else { p.text };
         s.rect(m.power.x, m.power.y, m.power.w, m.power.h, pbg);
@@ -283,9 +295,35 @@ impl ShellView {
     }
 
     /// Open or close the menu from the keyboard, keeping the selection honest.
+    /// Closing also clears the search, so the panel opens whole next time.
     pub fn menu_toggle(&mut self) {
         self.menu_open = !self.menu_open;
         self.menu_selected = if self.menu_open { Some(0) } else { None };
+        if !self.menu_open {
+            self.menu_query.clear();
+            self.menu = startmenu::layout(self.w, self.h, self.taskbar.start);
+        }
+    }
+
+    /// Type into the search field: the grid narrows as the query grows, and the
+    /// keyboard selection goes back to the first match.
+    pub fn menu_type(&mut self, ch: char) {
+        if !self.menu_open || !ch.is_ascii_graphic() {
+            return;
+        }
+        self.menu_query.push(ch);
+        self.menu = startmenu::layout_for(self.w, self.h, self.taskbar.start, &self.menu_query);
+        self.menu_selected = Some(0);
+    }
+
+    /// Delete the last typed character.
+    pub fn menu_backspace(&mut self) {
+        if !self.menu_open {
+            return;
+        }
+        self.menu_query.pop();
+        self.menu = startmenu::layout_for(self.w, self.h, self.taskbar.start, &self.menu_query);
+        self.menu_selected = Some(0);
     }
 }
 
@@ -378,6 +416,35 @@ mod tests {
         v.menu_move(1);
         assert_eq!(v.menu_selected, Some(0));
         assert_eq!(v.menu_activate(), Some(startmenu::APPS[0].action));
+    }
+
+    #[test]
+    fn typing_narrows_the_grid_and_backspace_restores_it() {
+        let mut v = ShellView::new(1280, 768, &[], theme::Theme::Light);
+        v.menu_toggle();
+        assert_eq!(v.menu.rows.len(), startmenu::APPS.len());
+        v.menu_type('f');
+        v.menu_type('i');
+        assert_eq!(v.menu_query, "fi");
+        assert_eq!(v.menu.rows.len(), 1);
+        assert_eq!(v.menu_activate(), Some(startmenu::APPS[1].action));
+        v.menu_backspace();
+        assert_eq!(v.menu_query, "f");
+        assert!(v.menu.rows.len() >= 1);
+        v.menu_toggle();
+        assert!(v.menu_query.is_empty(), "closing the menu clears the search");
+        assert_eq!(v.menu.rows.len(), startmenu::APPS.len());
+    }
+
+    #[test]
+    fn a_query_with_no_matches_says_so() {
+        let mut v = ShellView::new(1280, 768, &[], theme::Theme::Light);
+        v.menu_toggle();
+        for ch in "zzz".chars() { v.menu_type(ch); }
+        let mut r = Recorder::default();
+        v.paint(&mut r);
+        let labels: Vec<&str> = r.texts.iter().map(|t| t.4.as_str()).collect();
+        assert!(labels.contains(&"No matches"));
     }
 
     #[test]
