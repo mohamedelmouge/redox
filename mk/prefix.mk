@@ -83,6 +83,12 @@ else
 		echo "no C++ headers in the toolchain tarballs; building relibc without them"; \
 	fi
 	cp -r "$(PREFIX)/rust-install/lib/rustlib/$(HOST_TARGET)/lib/" "$@.partial/lib/rustlib/$(HOST_TARGET)/"
+	# rustc resolves libLLVM through $ORIGIN/../lib, so the LLVM shared library has to
+	# sit beside it; without this every later `cook` step dies with
+	# "rustc: error while loading shared libraries: libLLVM.so.21.1".
+	if [ -d "$(PREFIX)/clang-install/lib" ]; then \
+		cp -a "$(PREFIX)/clang-install/lib/"libLLVM*.so* "$@.partial/lib/" 2>/dev/null || true; \
+	fi
 	cd "$<" && \
 	export PATH="$(ROOT)/$@.partial/bin:$(ROOT)/$(PREFIX)/gcc-install/bin:$$PATH" && \
 	export LD_LIBRARY_PATH="$(ROOT)/$(PREFIX)/gcc-install/lib:$(ROOT)/$(PREFIX)/gcc-install/lib64:$(ROOT)/$(PREFIX)/clang-install/lib:$${LD_LIBRARY_PATH:-}" && \
