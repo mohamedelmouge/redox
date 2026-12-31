@@ -65,8 +65,10 @@ jobs:
           drm-ffi = { git = "https://github.com/Smithay/drm-rs.git", rev = "c51297961755fa9eb3941fdd60bf2b69979cb403" }
           drm-sys = { git = "https://github.com/Smithay/drm-rs.git", rev = "c51297961755fa9eb3941fdd60bf2b69979cb403" }
           TOML
-          # libredox re-exports libc::RENAME_NOREPLACE, which libc only defines
-          # for redox from 0.2.18x on.
+          # base's lock from the same day pins libredox 0.1.11 and libc 0.2.19x;
+          # resolving today gives libredox 0.1.25 against a newer redox_syscall,
+          # whose error types base's code does not match.
+          cargo update -p libredox --precise 0.1.11
           cargo update -p libc --precise 0.2.192
           cargo build --target x86_64-unknown-redox --release
       - uses: actions/upload-artifact@v4
