@@ -22,6 +22,8 @@ pub struct ShellView {
     pub hover_start: bool,
     pub hover_pinned: Option<usize>,
     pub hover_row: Option<usize>,
+    /// A short message for the tray, e.g. when a launcher could not start.
+    pub status: Option<String>,
 }
 
 impl ShellView {
@@ -40,6 +42,7 @@ impl ShellView {
             hover_start: false,
             hover_pinned: None,
             hover_row: None,
+            status: None,
         }
     }
 
@@ -90,6 +93,12 @@ impl ShellView {
         }
 
         s.rect(self.taskbar.tray.x, self.taskbar.tray.y, self.taskbar.tray.w, self.taskbar.tray.h, p.surface);
+        if let Some(msg) = &self.status {
+            // Right-aligned against the clock, so the tray reads: message, clock.
+            let width = crate::font5x7::text_width(msg, 13 / crate::font5x7::GLYPH_H);
+            let x = (self.taskbar.tray.x - width - theme::PAD).max(self.taskbar.start.right() + theme::PAD);
+            s.text(x, self.taskbar.tray.y + 7, 13, p.text_muted, msg);
+        }
         let (hh, mm) = self.clock;
         s.text(self.taskbar.clock.x + 4, self.taskbar.clock.y + 7, 13, p.text, &format!("{:02}:{:02}", hh, mm));
 
@@ -206,6 +215,17 @@ mod tests {
 
         assert_eq!(find_start(&painted(&plain), &plain), theme::LIGHT.accent);
         assert_eq!(find_start(&painted(&hot), &hot), theme::LIGHT.accent_hover);
+    }
+
+    #[test]
+    fn a_status_message_is_drawn_in_the_tray() {
+        let mut view = ShellView::new(1024, 768, &[], theme::Theme::Light);
+        view.status = Some("could not open /usr/bin/nope".to_string());
+        let r = painted(&view);
+        assert!(
+            r.texts.iter().any(|(_, _, _, _, t)| t == "could not open /usr/bin/nope"),
+            "the status line reaches the surface"
+        );
     }
 
     #[test]
