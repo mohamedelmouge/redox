@@ -1,0 +1,63 @@
+name: build-orbital
+
+# Builds the window server from the source the 2025-12-25 image was made from,
+# so a patched orbital (minimise button, window list) can be dropped into that
+# image. The git dependencies that point at gitlab are redirected to the
+# GitHub mirror tarballs, because gitlab answers 403 to CI runners.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  orbital:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    container:
+      image: redoxos/redox-base-x86_64
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: prebuilt cross toolchain
+        run: |
+          mkdir -p prefix/x86_64-unknown-redox
+          for f in clang-install gcc-install rust-install; do
+            url="https://github.com/mohamedelmouge/redox/releases/download/toolchain/$f.tar.gz"
+            curl -fL --retry 2 -o "/tmp/$f.tar.gz" "$url"
+            mkdir -p "prefix/x86_64-unknown-redox/$f"
+            tar xzf "/tmp/$f.tar.gz" -C "prefix/x86_64-unknown-redox/$f" --strip-components=1
+          done
+      - name: sources at the image's vintage
+        run: |
+          set -e
+          curl -fL -o /tmp/orbital.tgz https://codeload.github.com/redox-unofficial-mirrors/orbital/tar.gz/22120afd4988
+          curl -fL -o /tmp/base.tgz https://codeload.github.com/redox-unofficial-mirrors/base/tar.gz/cad42ae3010c
+          mkdir -p /tmp/src
+          tar xzf /tmp/orbital.tgz -C /tmp/src
+          tar xzf /tmp/base.tgz -C /tmp/src
+          ls /tmp/src
+      - name: point the git dependencies at the mirror sources
+        run: |
+          set -e
+          f=/tmp/src/orbital-22120afd4988/Cargo.toml
+          sed -i 's|graphics-ipc = { git = "https://gitlab.redox-os.org/redox-os/base.git" }|graphics-ipc = { path = "/tmp/src/base-cad42ae3010c/drivers/graphics/graphics-ipc" }|' $f
+          sed -i 's|inputd = { git = "https://gitlab.redox-os.org/redox-os/base.git" }|inputd = { path = "/tmp/src/base-cad42ae3010c/drivers/inputd" }|' $f
+          grep -n 'graphics-ipc\|inputd' $f
+      - name: build orbital for the redox target
+        run: |
+          set -x
+          PREFIX="$PWD/prefix/x86_64-unknown-redox"
+          export PATH="$PREFIX/rust-install/bin:$PREFIX/gcc-install/bin:$PREFIX/clang-install/bin:$PATH"
+          export CARGO_TARGET_X86_64_UNKNOWN_REDOX_LINKER="$PREFIX/gcc-install/bin/x86_64-unknown-redox-gcc"
+          export RUSTFLAGS="-L $PREFIX/x86_64-unknown-redox/lib"
+          export LD_LIBRARY_PATH="$PREFIX/clang-install/lib:$PREFIX/rust-install/lib:${LD_LIBRARY_PATH:-}"
+          cd /tmp/src/orbital-22120afd4988
+          cargo build --target x86_64-unknown-redox --release
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: orbital
+          path: /tmp/src/orbital-22120afd4988/target/x86_64-unknown-redox/release/orbital
+          if-no-files-found: warn
