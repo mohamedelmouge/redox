@@ -12,7 +12,7 @@ use redox_desktop_shell::taskbar::TaskbarHit;
 use redox_desktop_shell::theme;
 use redox_desktop_shell::desktop;
 
-use orbclient::{Color, EventOption, Renderer, Window, WindowFlag, K_DOWN, K_ENTER, K_ESC, K_SUPER, K_UP};
+use orbclient::{Color, EventOption, Renderer, Window, WindowFlag, K_DOWN, K_ENTER, K_ESC, K_F1, K_SUPER, K_UP};
 use redox_desktop_shell::font5x7;
 
 struct OrbitalSurface<'a> {
@@ -199,7 +199,10 @@ fn main() {
                     }
                     dirty = true;
                     match key.scancode {
-                        K_SUPER => {
+                        // Super is the usual key, but a window server that
+                        // does not deliver modifier keys leaves the menu
+                        // unreachable, so F1 opens it as well.
+                        K_SUPER | K_F1 => {
                             view.menu_toggle();
                             dirty = true;
                         }
