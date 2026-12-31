@@ -6,10 +6,11 @@
 //! sixteen rows of sixteen characters, checked by the tests.
 
 pub const SIZE: i32 = 16;
+const N: usize = 16;
 
 pub struct Icon {
     pub name: &'static str,
-    pub rows: &'static [&'static str; SIZE as usize],
+    pub rows: &'static [&'static str; N],
 }
 
 
