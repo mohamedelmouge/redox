@@ -16,6 +16,13 @@ jobs:
       image: redoxos/redox-base-x86_64
       options: --privileged
     steps:
+      - name: can the runner reach the upstream toolchain?
+        run: |
+          base=https://static.redox-os.org/toolchain/x86_64-unknown-linux-gnu/x86_64-unknown-redox
+          for f in clang-install.tar.gz gcc-install.tar.gz rust-install.tar.gz; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 25 -I "$base/$f" || echo ERR)
+            echo "$f -> $code"
+          done
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1
