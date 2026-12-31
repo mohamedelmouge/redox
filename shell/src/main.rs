@@ -73,8 +73,10 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-fn launch(path: &str) {
-    let _ = std::process::Command::new(path).spawn();
+/// Start a program. Returns false when it could not be started at all, so the
+/// shell can say so instead of leaving the click unanswered.
+fn launch(path: &str) -> bool {
+    std::process::Command::new(path).spawn().is_ok()
 }
 
 /// If the shell cannot start or dies, the desktop must not be left empty: fall
@@ -169,7 +171,13 @@ fn main() {
                             if view.menu_open {
                                 if let Some(action) = view.menu.hit(x, y) {
                                     match action {
-                                        Action::Launch(path) => launch(path),
+                                        Action::Launch(path) => {
+                                            if !launch(path) {
+                                                view.status = Some(format!("could not open {}", path));
+                                            } else {
+                                                view.status = None;
+                                            }
+                                        }
                                         Action::Power => {}
                                     }
                                 }
@@ -183,7 +191,12 @@ fn main() {
                                     .find(|(i, _)| desktop::cell(*i, area).contains(x, y))
                                     .map(|(i, _)| i);
                                 if let Some(i) = view.desktop.click(hit, now_ms()) {
-                                    launch(desktop::ICONS[i].path);
+                                    let path = desktop::ICONS[i].path;
+                                    if !launch(path) {
+                                        view.status = Some(format!("could not open {}", path));
+                                    } else {
+                                        view.status = None;
+                                    }
                                 }
                                 dirty = true;
                             }
