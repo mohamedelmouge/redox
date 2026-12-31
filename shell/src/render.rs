@@ -19,9 +19,6 @@ pub struct ShellView {
     pub clock: (u8, u8),
     /// Which menu entry the keyboard is on, when the menu is open.
     pub menu_selected: Option<usize>,
-    /// The last few scancodes the window received, shown in the panel.
-    /// Diagnostic while the keyboard path is being proven on a real image.
-    pub last_keys: Vec<u8>,
 }
 
 /// One mark per desktop icon, drawn from rectangles so the shell needs no image
@@ -91,7 +88,6 @@ impl ShellView {
             desktop: DesktopState::default(),
             clock: (0, 0),
             menu_selected: None,
-            last_keys: Vec::new(),
         }
     }
 
@@ -142,15 +138,6 @@ impl ShellView {
         }
 
         s.rect(self.taskbar.tray.x, self.taskbar.tray.y, self.taskbar.tray.w, self.taskbar.tray.h, p.surface);
-        if !self.last_keys.is_empty() {
-            let label = self
-                .last_keys
-                .iter()
-                .map(|c| format!("{:02X}", c))
-                .collect::<Vec<_>>()
-                .join(" ");
-            s.text(self.taskbar.tray.x + 2, self.taskbar.tray.y + 7, 13, p.text_muted, &label);
-        }
         let (hh, mm) = self.clock;
         s.text(self.taskbar.clock.x + 4, self.taskbar.clock.y + 7, 13, p.text, &format!("{:02}:{:02}", hh, mm));
 
@@ -170,7 +157,9 @@ impl ShellView {
             let bg = if selected { p.accent } else { p.surface };
             let fg = if selected { p.on_accent } else { p.text };
             s.rect(r.x, r.y, r.w, r.h, bg);
-            s.rect(r.x + 4, r.y + 6, 16, 16, fg);
+            let tile = crate::panel::Rect::new(r.x + 4, r.y + 8, 16, 16);
+            s.rect(tile.x, tile.y, tile.w, tile.h, p.surface);
+            draw_icon_glyph(s, tile, startmenu::APPS[i].icon, p);
             s.text(r.x + 28, r.y + 8, 13, fg, startmenu::APPS[i].label);
         }
         let power_selected = self.menu_selected == Some(startmenu::APPS.len());

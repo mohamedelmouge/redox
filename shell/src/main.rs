@@ -193,11 +193,6 @@ fn main() {
                     if !key.pressed {
                         continue;
                     }
-                    view.last_keys.push(key.scancode);
-                    if view.last_keys.len() > 4 {
-                        view.last_keys.remove(0);
-                    }
-                    dirty = true;
                     match key.scancode {
                         // Super is the usual key, but a window server that
                         // does not deliver modifier keys leaves the menu
