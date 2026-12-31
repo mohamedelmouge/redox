@@ -37,7 +37,7 @@ Apply after orbital-minimise.patch, from the orbital source root: patch -p1 < or
      DisplaySize(usize),
      Window(WindowId),
      Clipboard(WindowId),
-+    WindowList,
++    WindowList(usize),
  }
  
  pub struct Orbital {
@@ -49,7 +49,7 @@ Apply after orbital-minimise.patch, from the orbital source root: patch -p1 < or
 +        // that opening a window keeps its existing meaning.
 +        if path == "list" || path == "window-list" {
 +            let new_id = self.next_id;
-+            self.handles.insert(new_id, Handle::WindowList);
++            self.handles.insert(new_id, Handle::WindowList(0));
 +            self.next_id += 1;
 +            return Ok(OpenResult::ThisScheme {
 +                number: new_id,
@@ -60,19 +60,28 @@ Apply after orbital-minimise.patch, from the orbital source root: patch -p1 < or
          let mut parts = path.split('/');
  
          let path_first_char = path.chars().nth(0).unwrap_or('\0');
-@@ -382,11 +395,24 @@
+@@ -382,11 +395,33 @@
          let Some(handle) = self.handles.get(&id) else {
              return Err(syscall::Error::new(EBADF));
          };
-+        if matches!(*handle, Handle::WindowList) {
++        if matches!(*handle, Handle::WindowList(_)) {
++            // Read once through: the kernel hands a scheme read the fd offset,
++            // and a reader like cat may pass zero every time, so keep our own
++            // cursor as well and answer zero at the end.
 +            let text = self.handler.window_list();
 +            let bytes = text.as_bytes();
-+            let offset = offset as usize;
-+            if offset >= bytes.len() {
++            let start = match self.handles.get(&id) {
++                Some(&Handle::WindowList(pos)) => pos.max(offset as usize),
++                _ => offset as usize,
++            };
++            if start >= bytes.len() {
 +                return Ok(0);
 +            }
-+            let n = (bytes.len() - offset).min(buf.len());
-+            buf[..n].copy_from_slice(&bytes[offset..offset + n]);
++            let n = (bytes.len() - start).min(buf.len());
++            buf[..n].copy_from_slice(&bytes[start..start + n]);
++            if let Some(Handle::WindowList(pos)) = self.handles.get_mut(&id) {
++                *pos = start + n;
++            }
 +            return Ok(n);
 +        }
          //TODO: implement better clipboard mechanism
@@ -80,24 +89,24 @@ Apply after orbital-minimise.patch, from the orbital source root: patch -p1 < or
              Handle::Clipboard(id) => return self.handler.handle_clipboard_read(id, offset, buf),
              Handle::Window(id) => id,
 -            Handle::SchemeRoot | Handle::DisplaySize(_) => return Err(syscall::Error::new(EBADF)),
-+            Handle::WindowList | Handle::SchemeRoot | Handle::DisplaySize(_) => {
++            Handle::WindowList(_) | Handle::SchemeRoot | Handle::DisplaySize(_) => {
 +                return Err(syscall::Error::new(EBADF))
 +            }
          };
  
          let slice: &mut [Event] = unsafe {
-@@ -413,7 +439,9 @@
+@@ -413,7 +448,9 @@
          let id = match *handle {
              Handle::Clipboard(id) => return self.handler.handle_clipboard_write(id, offset, buf),
              Handle::Window(id) => id,
 -            Handle::SchemeRoot | Handle::DisplaySize(_) => return Err(syscall::Error::new(EBADF)),
-+            Handle::WindowList | Handle::SchemeRoot | Handle::DisplaySize(_) => {
++            Handle::WindowList(_) | Handle::SchemeRoot | Handle::DisplaySize(_) => {
 +                return Err(syscall::Error::new(EBADF))
 +            }
          };
  
          if let Ok(msg) = str::from_utf8(buf) {
-@@ -595,6 +623,22 @@
+@@ -595,6 +632,22 @@
              _ => Err(syscall::Error::new(EBADF)),
          }
      }
@@ -109,7 +118,7 @@ Apply after orbital-minimise.patch, from the orbital source root: patch -p1 < or
 +    ) -> syscall::Result<()> {
 +        // The window list has to look like a regular file of known length,
 +        // because opening a scheme path asks the scheme for its stat.
-+        if matches!(self.handles.get(&id), Some(&Handle::WindowList)) {
++        if matches!(self.handles.get(&id), Some(&Handle::WindowList(_))) {
 +            stat.st_mode = syscall::MODE_FILE;
 +            stat.st_size = self.handler.window_list().len() as u64;
 +            Ok(())
@@ -120,21 +129,21 @@ Apply after orbital-minimise.patch, from the orbital source root: patch -p1 < or
      fn fsync(&mut self, id: usize, _ctx: &CallerCtx) -> syscall::Result<()> {
          let Some(&Handle::Window(id) | &Handle::Clipboard(id)) = self.handles.get(&id) else {
              return Err(syscall::Error::new(EBADF));
-@@ -643,7 +687,7 @@
+@@ -643,7 +696,7 @@
          if let Some(handle) = self.handles.get(&id) {
              match *handle {
                  Handle::Clipboard(id) | Handle::Window(id) => self.handler.should_delay(id),
 -                Handle::SchemeRoot | Handle::DisplaySize(_) => false,
-+                Handle::WindowList | Handle::SchemeRoot | Handle::DisplaySize(_) => false,
++                Handle::WindowList(_) | Handle::SchemeRoot | Handle::DisplaySize(_) => false,
              }
          } else {
              false
-@@ -658,7 +702,7 @@
+@@ -658,7 +711,7 @@
          match handle {
              Handle::Clipboard(_id) => {}
              Handle::Window(id) => self.handler.handle_window_close(id),
 -            Handle::SchemeRoot | Handle::DisplaySize(_) => {}
-+            Handle::WindowList | Handle::SchemeRoot | Handle::DisplaySize(_) => {}
++            Handle::WindowList(_) | Handle::SchemeRoot | Handle::DisplaySize(_) => {}
          };
      }
  
