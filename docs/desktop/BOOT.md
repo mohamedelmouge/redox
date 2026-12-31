@@ -55,3 +55,21 @@ The click itself is not shown: the guest has no working pointer in QEMU, so
 Capture script: `/workspace/tc/boot16.sh w6 /workspace/tc/orb-min2.iso 'viewer /usr/share/ui/background.jpg'`
 d52cccbfe82dc8de9e5d3b29d34b21ce984889a213a25f633001eff6a70989ea  docs/desktop/boot-minimise.png
 d642397ab72bade7c59d5f5b961e698cb70cee86565949858ceb0df48c334039  docs/desktop/boot-minimise-titlebar.png
+
+## The Windows-style desktop
+
+`windows-look.png` is the shell from commit 9196bc68d, injected over
+`/usr/bin/launcher` in the official image together with the 2026 window server
+(the window list needs it), booted and logged in. It shows the centred 48 pixel
+taskbar with the Start mark and four pinned icons, the clock with the date under
+it, the icon column down the left edge, and the wallpaper bloom.
+
+What it still does not have, compared with the current Windows: its own bitmap
+font instead of a system UI font, monochrome rectangle icons instead of
+colour icons, no working search in the Start panel (the field is drawn but
+does not take typing, which breaks the rule that a control must do something),
+no tray icons or notification centre, no rounded window corners or translucent
+material, and a procedural wallpaper rather than a photographic one.
+
+Capture script: `/workspace/tc/boot12.sh win4 /workspace/tc/win4.iso 25 92 "u,s,e,r,tab,ret"`
+b8cd9b88355c7000cc17d9afadfe8b51124219e9775303024b8142c6f10080e7  docs/desktop/windows-look.png
