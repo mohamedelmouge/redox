@@ -55,11 +55,12 @@ jobs:
           export RUSTFLAGS="-L $PREFIX/x86_64-unknown-redox/lib"
           export LD_LIBRARY_PATH="$PREFIX/clang-install/lib:$PREFIX/rust-install/lib:${LD_LIBRARY_PATH:-}"
           cd /tmp/src/orbital-5dd55e2b97
-          # base's lock pins orbclient to a git checkout, and taking the whole
-          # lock puts two orbclient versions in the graph, which the source
-          # cannot mix. Pin only the two crates that must match base's era.
-          cargo update -p libredox --precise 0.1.25 || true
-          cargo update -p libc --precise 0.2.192 || true
+          # libc here is a git dependency (redox-os/liblibc), so a version pin
+          # on it cannot resolve. libredox is the crate that has to come back
+          # to base's 0.1.25: 0.2.x re-exports libc constants this libc does
+          # not define.
+          cargo update -p libredox --precise 0.1.25 || echo "libredox pin failed"
+          grep -A1 'name = "libredox"' Cargo.lock
           cargo build --target x86_64-unknown-redox --release
       - uses: actions/upload-artifact@v4
         if: always()
