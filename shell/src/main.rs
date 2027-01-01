@@ -21,11 +21,6 @@ use orbclient::{
 use redox_desktop_shell::face;
 use redox_desktop_shell::font5x7;
 
-/// Passes the desktop keeps repainting after the window list changes, so a
-/// window whose first frame lands late still gets composited. The loop sleeps
-/// 250 ms a pass, so this is about two seconds.
-const SETTLE_PASSES: u8 = 8;
-
 struct OrbitalSurface<'a> {
     window: &'a mut Window,
     /// Screen x minus window x: 0 for the desktop window, the bar's left edge
@@ -317,8 +312,6 @@ fn main() {
 
     let mut menu_shown = false;
     let mut menu_window: Option<Window> = None;
-    // Passes left to repaint after the window list changed; see the loop.
-    let mut settle: u8 = 0;
     // The panel window's geometry, so it is rebuilt when the panel changes
     // size: the Start panel and the Settings panel are different rectangles,
     // and a window made for one clips the other.
@@ -336,16 +329,6 @@ fn main() {
         // is re-read every pass: a window that opens, closes, is minimised or
         // takes focus shows up in the taskbar within one tick.
         if view.set_windows(&window_list()) {
-            dirty = true;
-            settle = SETTLE_PASSES;
-        }
-        // A client can create its window and draw its first frame later than
-        // the one repaint this pass sends, and some of them (cosmic-edit is
-        // one) then wait for input before drawing again, so the window sits
-        // blank with nothing left to composite it. Keep repainting for a
-        // moment after the list changes so a late first frame is picked up.
-        if settle > 0 {
-            settle -= 1;
             dirty = true;
         }
 
