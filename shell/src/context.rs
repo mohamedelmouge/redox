@@ -31,6 +31,7 @@ pub const ITEMS: &[ContextItem] = &[
     ContextItem { label: "Change wallpaper", action: ContextAction::ChangeWallpaper },
 ];
 
+#[derive(Clone, Debug)]
 pub struct ContextLayout {
     pub panel: Rect,
     pub rows: Vec<Rect>,
