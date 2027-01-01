@@ -48,7 +48,8 @@ mod tests {
     #[test]
     fn a_missing_or_junk_offset_is_utc() {
         assert_eq!(tz_from(""), 0);
-        assert_eq!(tz_from("+2"), 0);
+        assert_eq!(tz_from("+2"), 2, "a leading plus is still a number");
+        assert_eq!(tz_from("2h"), 0);
         assert_eq!(tz_from("nonsense"), 0);
         assert_eq!(tz_from("2"), 2);
         assert_eq!(tz_from(" -5 \n"), -5);
