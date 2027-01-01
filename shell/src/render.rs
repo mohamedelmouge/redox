@@ -78,6 +78,27 @@ impl ShellView {
         }
     }
 
+    /// Take a fresh window list. Returns true when the taskbar's buttons
+    /// changed, so the caller repaints only then. The list comes from the
+    /// window server and is the only thing that says what is on the screen.
+    pub fn set_windows(&mut self, windows: &[(u64, bool, bool)]) -> bool {
+        let same = self.taskbar.windows.len() == windows.len()
+            && self
+                .taskbar
+                .windows
+                .iter()
+                .zip(windows.iter())
+                .all(|(b, (id, focused, minimised))| {
+                    b.id == *id && b.focused == *focused && b.minimised == *minimised
+                });
+        if same {
+            return false;
+        }
+        self.taskbar = taskbar::layout(self.w, self.h, windows);
+        self.menu = startmenu::layout(self.w, self.h, self.taskbar.start);
+        true
+    }
+
     /// The desktop background: a blue field with a soft bloom in the middle, the
     /// way the current Windows wallpaper reads. Painted in bands so it needs
     /// nothing but `rect`.
@@ -445,5 +466,16 @@ mod tests {
         let row = v.menu.rows[0];
         let rects = frame_rects(&v);
         assert!(rects.iter().any(|(x, y, w, h, c)| *x == row.x && *y == row.y && *w == row.w && *h == row.h && *c == accent));
+    }
+
+    #[test]
+    fn a_new_window_list_repaints_and_an_unchanged_one_does_not() {
+        let mut v = ShellView::new(1024, 768, &[(1, true, false)], theme::Theme::Light);
+        assert!(!v.set_windows(&[(1, true, false)]));
+        assert!(v.set_windows(&[(1, true, false), (2, false, false)]));
+        assert_eq!(v.taskbar.windows.len(), 2);
+        assert!(v.set_windows(&[(1, false, false), (2, true, false)]), "focus moved");
+        assert!(v.set_windows(&[(1, false, false), (2, true, true)]), "minimised");
+        assert!(!v.set_windows(&[(1, false, false), (2, true, true)]));
     }
 }

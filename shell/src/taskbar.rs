@@ -27,6 +27,32 @@ pub const PINNED_COUNT: usize = 4;
 /// The clock needs room for a time and a date line.
 pub const CLOCK_W: i32 = 22 * theme::UNIT;
 
+/// Parse what the window server answers on `/scheme/orbital/list`: one window
+/// per line, in focus order, `<id> <x> <y> <w> <h> <hidden> <title>`. The
+/// first line is the focused window. A window with no title, or the shell's own
+/// window, gets no taskbar button.
+pub fn parse_window_list(text: &str) -> Vec<(u64, bool, bool)> {
+    let mut out: Vec<(u64, bool, bool)> = Vec::new();
+    for line in text.lines() {
+        let mut parts = line.splitn(7, ' ');
+        let Some(id) = parts.next().and_then(|s| s.parse::<u64>().ok()) else { continue };
+        // x, y, w, h
+        for _ in 0..4 {
+            if parts.next().is_none() {
+                break;
+            }
+        }
+        let hidden = parts.next().map(|s| s == "1").unwrap_or(false);
+        let title = parts.next().unwrap_or("");
+        if title.is_empty() || title == "shell" {
+            continue;
+        }
+        let focused = out.is_empty();
+        out.push((id, focused, hidden));
+    }
+    out
+}
+
 pub fn layout(w: i32, h: i32, windows: &[(u64, bool, bool)]) -> TaskbarLayout {
     let bar = Rect::new(0, h - PANEL_HEIGHT, w, PANEL_HEIGHT);
     let control_h = theme::CONTROL_H;
@@ -144,6 +170,21 @@ mod tests {
             assert!(pair[0].rect.right() <= pair[1].rect.x);
         }
         assert!(l.windows.last().unwrap().rect.right() <= l.tray.x);
+    }
+
+
+    #[test]
+    fn the_list_marks_the_focused_window_and_skips_untitled_ones() {
+        let text = "7 0 0 640 480 0 cosmic-term\n3 10 10 300 200 1 editor\n9 0 0 1024 768 0 \n5 0 0 1024 768 0 shell\n";
+        let got = parse_window_list(text);
+        assert_eq!(got, vec![(7, true, false), (3, false, true)]);
+    }
+
+    #[test]
+    fn a_broken_line_is_skipped_rather_than_hiding_the_rest() {
+        let text = "not-a-window\n7 0 0 640 480 0 term\n";
+        assert_eq!(parse_window_list(text), vec![(7, true, false)]);
+        assert!(parse_window_list("").is_empty());
     }
 
     #[test]

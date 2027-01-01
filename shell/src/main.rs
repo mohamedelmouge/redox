@@ -106,29 +106,25 @@ impl<'a> Surface for OrbitalSurface<'a> {
 /// `<id> <x> <y> <w> <h> <hidden> <title>`. A line without a title is a window
 /// the server or this shell owns, so it gets no taskbar button.
 fn window_list() -> Vec<(u64, bool, bool)> {
-    let Ok(text) = std::fs::read_to_string("/scheme/orbital/list") else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    for line in text.lines() {
-        let mut parts = line.splitn(7, ' ');
-        let Some(id) = parts.next().and_then(|s| s.parse::<u64>().ok()) else { continue };
-        let _x = parts.next();
-        let _y = parts.next();
-        let _w = parts.next();
-        let _h = parts.next();
-        let hidden = parts.next().map(|s| s == "1").unwrap_or(false);
-        let title = parts.next().unwrap_or("");
-        let _w = _w.and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
-        let _h = _h.and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
-        // A window with no title is the server's or this shell's own, and the
-        // shell's own window covers the whole screen: neither gets a button.
-        if title.is_empty() || title == "shell" {
-            continue;
-        }
-        out.push((id, false, hidden));
+    match std::fs::read_to_string("/scheme/orbital/list") {
+        Ok(text) => redox_desktop_shell::taskbar::parse_window_list(&text),
+        Err(_) => Vec::new(),
     }
-    out
+}
+
+/// Ask the window server to bring a window forward and un-hide it, which is
+/// what a taskbar button does. Best effort: a server without the focus path
+/// answers with an error and the click does nothing.
+fn focus_window(id: u64) {
+    let _ = std::fs::write("/scheme/orbital/focus", format!("{id}\n"));
+}
+
+/// The UTC offset in whole hours from /etc/tz. A value that is not a plausible
+/// offset is ignored and the clock stays on UTC, so a junk file cannot overflow
+/// the arithmetic below.
+fn tz_offset() -> i64 {
+    let text = std::fs::read_to_string("/etc/tz").unwrap_or_default();
+    redox_desktop_shell::clock::tz_from(&text)
 }
 
 /// Day and month for the clock's date line, from the same seconds as the time.
@@ -137,10 +133,7 @@ fn wall_date() -> (u8, u8) {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let offset = std::fs::read_to_string("/etc/tz")
-        .ok()
-        .and_then(|s| s.trim().parse::<i64>().ok())
-        .unwrap_or(0);
+    let offset = tz_offset();
     let days = (secs / 86400) as i64 + (offset * 3600 + secs as i64 % 86400).div_euclid(86400);
     // Civil date from days since 1970-01-01 (Howard Hinnant's algorithm).
     let z = days + 719468;
@@ -164,10 +157,7 @@ fn wall_clock() -> (u8, u8) {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let offset = std::fs::read_to_string("/etc/tz")
-        .ok()
-        .and_then(|s| s.trim().parse::<i64>().ok())
-        .unwrap_or(0);
+    let offset = tz_offset();
     let minutes = (secs / 60) as i64 + offset * 60;
     let day = 24 * 60;
     let local = minutes.rem_euclid(day) as u64;
@@ -254,6 +244,12 @@ fn main() {
             shown_clock = view.clock;
             dirty = true;
         }
+        // The window list is the only source for what is on the screen, so it
+        // is re-read every pass: a window that opens, closes, is minimised or
+        // takes focus shows up in the taskbar within one tick.
+        if view.set_windows(&window_list()) {
+            dirty = true;
+        }
 
         if dirty {
             let mut s = OrbitalSurface { window: &mut window, face: face.as_ref() };
@@ -292,7 +288,8 @@ fn main() {
                             view.menu_toggle();
                             dirty = true;
                         }
-                        TaskbarHit::Window(_) => {
+                        TaskbarHit::Window(id) => {
+                            focus_window(id);
                             dirty = true;
                         }
                         _ => {

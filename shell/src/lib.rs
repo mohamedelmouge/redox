@@ -4,6 +4,7 @@
 //! draws them and talks to the window server. `bundle.sh` assembles the
 //! modules into one file for delivery.
 
+pub mod clock;
 pub mod desktop;
 pub mod face;
 pub mod font5x7;
