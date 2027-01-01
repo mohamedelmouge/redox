@@ -301,6 +301,11 @@ fn main() {
     let mut dirty = true;
     let mut font_reported = false;
     let mut pointer = (0i32, 0i32);
+    // The desktop's double-click window is measured against real elapsed time.
+    // This is a monotonic clock, read once at start; two clicks that arrive in
+    // separate passes of the loop are then compared by the time that actually
+    // passed between them, not by a constant.
+    let started = std::time::Instant::now();
     let mut left_down = false;
     let mut shown_clock = (0u8, 0u8);
 
