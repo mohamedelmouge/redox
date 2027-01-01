@@ -231,7 +231,7 @@ fn main() {
         screen_w,
         bar_h as u32,
         "shell-bar",
-        &[WindowFlag::Front, WindowFlag::Async],
+        &[WindowFlag::Front, WindowFlag::Async, WindowFlag::Borderless],
     ) {
         Some(w) => w,
         None => {
