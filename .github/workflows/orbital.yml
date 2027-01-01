@@ -62,6 +62,10 @@ jobs:
           patch -p1 < "$GITHUB_WORKSPACE/docs/desktop/patches/orbital-rounded-corners.patch"
           patch -p1 < "$GITHUB_WORKSPACE/docs/desktop/patches/orbital-close-hover.patch"
           patch -p1 < "$GITHUB_WORKSPACE/docs/desktop/patches/orbital-f1-grab.patch"
+          # The review fixes on top of those patches are carried as whole files,
+          # which is what actually gets compiled: see docs/desktop/orbital-src.
+          cp "$GITHUB_WORKSPACE/docs/desktop/orbital-src/scheme.rs" src/scheme.rs
+          cp "$GITHUB_WORKSPACE/docs/desktop/orbital-src/window.rs" src/window.rs
           # Start from base's lock: it pins libc to crates.io (whose redox
           # module has UTIME_NOW/UTIME_OMIT that libredox re-exports) and
           # libredox to 0.1.25. Its orbclient entry points at a git checkout,
