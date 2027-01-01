@@ -227,7 +227,7 @@ fn main() {
     let bar_top = screen_h as i32 - bar_h;
     let mut bar_window = match Window::new_flags(
         0,
-        bar_top as u32,
+        bar_top,
         screen_w,
         bar_h as u32,
         "shell-bar",
