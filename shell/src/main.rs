@@ -108,7 +108,33 @@ impl<'a> Surface for OrbitalSurface<'a> {
 fn window_list() -> Vec<(u64, bool, bool)> {
     match std::fs::read_to_string("/scheme/orbital/list") {
         Ok(text) => redox_desktop_shell::taskbar::parse_window_list(&text),
-        Err(_) => Vec::new(),
+        Err(err) => {
+            // The session's own stderr does not reach the console, so a failed
+            // read is recorded once where it can be read back from the console.
+            log_once(&format!("redox-desktop-shell: window list read failed: {err}"));
+            Vec::new()
+        }
+    }
+}
+
+/// Append one line to /home/user/shell.log. Diagnostics only: a shell with no
+/// writable home still runs.
+fn log_line(msg: &str) {
+    use std::io::Write;
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open("/home/user/shell.log")
+    {
+        let _ = writeln!(file, "{msg}");
+    }
+}
+
+fn log_once(msg: &str) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static ONCE: AtomicBool = AtomicBool::new(false);
+    if !ONCE.swap(true, Ordering::Relaxed) {
+        log_line(msg);
     }
 }
 
@@ -247,7 +273,9 @@ fn main() {
         // The window list is the only source for what is on the screen, so it
         // is re-read every pass: a window that opens, closes, is minimised or
         // takes focus shows up in the taskbar within one tick.
-        if view.set_windows(&window_list()) {
+        let windows = window_list();
+        if view.set_windows(&windows) {
+            log_line(&format!("redox-desktop-shell: taskbar now has {} window buttons", windows.len()));
             dirty = true;
         }
 
