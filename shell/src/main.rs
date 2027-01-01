@@ -322,30 +322,6 @@ fn main() {
             dirty = true;
         }
 
-        // The Start panel gets its own window on top, the way the taskbar does.
-        // The desktop window sits behind the apps, so a panel painted there is
-        // drawn where nothing can see it as soon as an app covers the screen.
-        if view.menu_open != menu_shown {
-            menu_shown = view.menu_open;
-            if menu_shown {
-                let p = view.menu.panel;
-                menu_window = Window::new_flags(
-                    p.x - 3,
-                    p.y - 3,
-                    (p.w + 6) as u32,
-                    (p.h + 6) as u32,
-                    "shell-menu",
-                    &[WindowFlag::Front, WindowFlag::Async, WindowFlag::Borderless],
-                );
-                if let Some(w) = menu_window.as_mut() {
-                    w.set(to_color(theme::LIGHT.surface));
-                }
-            } else {
-                // Dropping the window closes it.
-                menu_window = None;
-            }
-            dirty = true;
-        }
 
         if dirty {
             {
@@ -521,6 +497,42 @@ fn main() {
                 EventOption::Quit(_) => break 'outer,
                 _ => {}
             }
+        }
+
+        // The Start panel gets its own window on top, the way the taskbar does.
+        // The desktop window sits behind the apps, so a panel painted there is
+        // drawn where nothing can see it as soon as an app covers the screen.
+        // This runs after the events are handled, on the same pass that flipped
+        // the menu: the loop blocks for the next event right after this, and a
+        // click that opens the menu would otherwise never get painted.
+        if view.menu_open != menu_shown {
+            menu_shown = view.menu_open;
+            if menu_shown {
+                let p = view.menu.panel;
+                menu_window = Window::new_flags(
+                    p.x - 3,
+                    p.y - 3,
+                    (p.w + 6) as u32,
+                    (p.h + 6) as u32,
+                    "shell-menu",
+                    &[WindowFlag::Front, WindowFlag::Async, WindowFlag::Borderless],
+                );
+                if let Some(w) = menu_window.as_mut() {
+                    w.set(to_color(theme::LIGHT.surface));
+                    let mut s = OrbitalSurface {
+                        window: w,
+                        dx: -(p.x - 3),
+                        dy: -(p.y - 3),
+                        face: face.as_ref(),
+                    };
+                    view.paint_menu_panel(&mut s);
+                    w.sync();
+                }
+            } else {
+                // Dropping the window closes it.
+                menu_window = None;
+            }
+            dirty = true;
         }
         std::thread::sleep(std::time::Duration::from_millis(250));
     }
