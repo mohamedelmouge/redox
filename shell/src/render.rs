@@ -268,10 +268,10 @@ impl ShellView {
     /// Start list is not remembered: the list has to be able to launch what it
     /// shows, and it can only launch what it knows.
     pub fn note_launch(&mut self, path: &str) {
-        let Some(app) = startmenu::APPS
-            .iter()
-            .position(|a| a.action == startmenu::Action::Launch(path))
-        else {
+        let Some(app) = startmenu::APPS.iter().position(|a| match a.action {
+            startmenu::Action::Launch(p) => p == path,
+            _ => false,
+        }) else {
             return;
         };
         self.recent.retain(|a| *a != app);
