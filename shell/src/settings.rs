@@ -216,7 +216,7 @@ mod tests {
     #[test]
     fn sidebar_hit_returns_the_category_under_the_pointer() {
         let l = layout(1024, 768);
-        let (r, cat) = l.sidebar[2];
+        let (r, cat) = l.sidebar[1];
         assert_eq!(l.hit_sidebar(r.x + 2, r.y + 2), Some(cat));
         assert_eq!(l.hit_sidebar(l.panel.x - 5, r.y), None);
     }
