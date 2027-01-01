@@ -5,7 +5,7 @@
 use crate::theme;
 use crate::panel::{Rect, PANEL_HEIGHT};
 
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WindowButton {
     pub id: u64,
     pub rect: Rect,

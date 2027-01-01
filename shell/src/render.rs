@@ -326,29 +326,6 @@ impl ShellView {
     }
 }
 
-/// Shorten a window title until it fits `width` pixels, ending in an ellipsis.
-/// `measure` is the surface's own text width, so the bitmap fallback and a real
-/// face both fit their own glyphs.
-fn fit_title(title: &str, width: i32, measure: impl Fn(&str) -> i32) -> String {
-    if width <= 0 {
-        return String::new();
-    }
-    if measure(title) <= width {
-        return title.to_string();
-    }
-    let mut out: String = String::new();
-    for ch in title.chars() {
-        let mut next = out.clone();
-        next.push(ch);
-        next.push('\u{2026}');
-        if measure(&next) > width {
-            break;
-        }
-        out.push(ch);
-    }
-    out.push('\u{2026}');
-    out
-}
 
 impl ShellView {
     /// Move the keyboard selection through the menu, wrapping at both ends.
