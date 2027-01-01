@@ -118,6 +118,42 @@ fn window_list() -> Vec<(u64, bool, bool, String)> {
 /// Ask the window server to bring a window forward and un-hide it, which is
 /// what a taskbar button does. Best effort: a server without the focus path
 /// answers with an error and the click does nothing.
+/// The id of the first window the server lists under this title, read from the
+/// same list the taskbar uses. Titles are the only names the list carries.
+fn titled_window_id(title: &str) -> Option<u64> {
+    let text = std::fs::read_to_string("/scheme/orbital/list").ok()?;
+    for line in text.lines() {
+        let mut parts = line.splitn(7, ' ');
+        let id = parts.next().and_then(|s| s.parse::<u64>().ok())?;
+        // x, y, w, h, hidden
+        for _ in 0..5 {
+            parts.next();
+        }
+        if parts.next().unwrap_or("") == title {
+            return Some(id);
+        }
+    }
+    None
+}
+
+/// The app window the user was in, so closing the Start panel can hand the
+/// front back to it. The shell's own windows are skipped.
+fn first_app_id() -> Option<u64> {
+    let text = std::fs::read_to_string("/scheme/orbital/list").ok()?;
+    for line in text.lines() {
+        let mut parts = line.splitn(7, ' ');
+        let id = parts.next().and_then(|s| s.parse::<u64>().ok())?;
+        for _ in 0..5 {
+            parts.next();
+        }
+        let title = parts.next().unwrap_or("");
+        if !title.is_empty() && title != "shell" && title != "shell-bar" {
+            return Some(id);
+        }
+    }
+    None
+}
+
 fn focus_window(id: u64) {
     let _ = std::fs::write("/scheme/orbital/focus", format!("{id}\n"));
 }
@@ -266,6 +302,7 @@ fn main() {
     let mut shown_clock = (0u8, 0u8);
 
     let mut menu_raised = false;
+    let mut menu_prev: Option<u64> = None;
     'outer: loop {
         // The taskbar clock is the wall clock, not a placeholder: recompute it
         // every pass and repaint when the minute turns over.
@@ -284,11 +321,19 @@ fn main() {
 
         // The Start panel is painted into the desktop window, and the desktop
         // sits behind every app window, so with an app focused the panel would
-        // be drawn where nothing can see it. While the menu is open the desktop
-        // has to be on top.
+        // be drawn where nothing can see it. Raising the desktop through the
+        // server's focus path is what puts the panel above an app; closing the
+        // menu hands the front back to the app that had it.
         if view.menu_open != menu_raised {
             menu_raised = view.menu_open;
-            window.set_flag(WindowFlag::Front, menu_raised);
+            if menu_raised {
+                menu_prev = first_app_id();
+                if let Some(id) = titled_window_id("shell") {
+                    focus_window(id);
+                }
+            } else if let Some(id) = menu_prev.take() {
+                focus_window(id);
+            }
             dirty = true;
         }
 
