@@ -86,7 +86,7 @@ Apply after orbital-rounded-corners.patch, from the orbital source root: patch -
  
 +        // The caption buttons need the pointer position; read it before the
 +        // closure borrows the compositor.
-+        let cursor = (self.cursor_x, self.cursor_y);
++        let cursor = self.compositor.cursor_pos();
 +        // Moving the pointer damages only the cursor's own rect, so a title bar
 +        // under the pointer has to be added to the damage set here, on the same
 +        // pass that has the fresh position. Otherwise the hover waits for the
@@ -113,3 +113,18 @@ Apply after orbital-rounded-corners.patch, from the orbital source root: patch -
                          if focused {
                              &self.window_max
                          } else {
+--- a/src/compositor/mod.rs
++++ b/src/compositor/mod.rs
+@@ -83,6 +83,12 @@
+     }
+ 
+     /// Return the first display screen rectangle
++    /// Where the pointer is, in screen coordinates. The caption buttons need
++    /// this at draw time, and this is the copy the compositor actually moves.
++    pub fn cursor_pos(&self) -> (i32, i32) {
++        (self.cursor_x, self.cursor_y)
++    }
++
+     pub fn screen_rect(&self) -> Rect {
+         self.displays()[0].screen_rect()
+     }
