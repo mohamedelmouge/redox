@@ -31,7 +31,6 @@ enum CursorKind {
     RightSide,
 }
 
-#[derive(Debug, Clone)]
 /// The three caption buttons, so a press can be remembered against the button
 /// it started on.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -41,6 +40,7 @@ enum CaptionButton {
     Close,
 }
 
+#[derive(Debug, Clone)]
 enum DragMode {
     None,
     Title(WindowId, i32, i32),
