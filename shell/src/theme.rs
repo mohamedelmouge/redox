@@ -9,6 +9,9 @@
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct Palette {
     pub desktop_bg: u32,
+    /// Label under a desktop icon that is not selected: a muted white that
+    /// still reads on the blue wallpaper.
+    pub desktop_label: u32,
     pub surface: u32,
     pub surface_hover: u32,
     pub surface_active: u32,
@@ -25,6 +28,7 @@ pub struct Palette {
 pub const LIGHT: Palette = Palette {
     // The wallpaper is painted as a gradient over this, so this is the fallback.
     desktop_bg: 0x0A5CA8,
+    desktop_label: 0xD8_E6_F4,
     surface: 0xF3F3F3,
     surface_hover: 0xE6E6E6,
     surface_active: 0xD6D6D6,
