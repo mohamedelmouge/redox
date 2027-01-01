@@ -233,13 +233,25 @@ impl ShellView {
                 p.surface_hover
             };
             s.rect(b.rect.x, b.rect.y, b.rect.w, b.rect.h, bg);
-            // The window's name, the way the bar shows it. Trimmed to the
-            // button with an ellipsis rather than run under the next button.
-            if b.rect.w > 30 {
+            // The app's glyph, then its name, the way the bar shows a running
+            // window. The window server's list carries no icon, so every
+            // window gets the same generic tile; the name is what tells them
+            // apart, trimmed with an ellipsis to the space that is left.
+            let glyph = (b.rect.h - 12).max(8);
+            let icon = crate::panel::Rect::new(
+                b.rect.x + 6,
+                b.rect.y + (b.rect.h - glyph) / 2,
+                glyph,
+                glyph,
+            );
+            draw_icon_glyph(s, icon, 1, p.text, bg);
+            let text_x = icon.right() + 6;
+            let text_w = b.rect.right() - 6 - text_x;
+            if text_w > 20 {
                 let size = (b.rect.h / 3).max(9);
-                let label = fit_title(&b.title, b.rect.w - 16, |t| s.text_width(size, t));
+                let label = fit_title(&b.title, text_w, |t| s.text_width(size, t));
                 let ty = b.rect.y + (b.rect.h - size) / 2 - 1;
-                s.text_on(b.rect.x + 8, ty, size, p.text, bg, &label);
+                s.text_on(text_x, ty, size, p.text, bg, &label);
             }
             // A short accent bar under a focused window, the way the bar marks
             // the running app.
