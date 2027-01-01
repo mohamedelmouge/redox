@@ -77,18 +77,38 @@ pub fn layout_for(screen_w: i32, screen_h: i32, start: Rect, query: &str) -> Men
 
     let cols = COLUMNS as i32;
     let cell_w = (panel.w - theme::PAD * 4 - (cols - 1) * theme::PAD) / cols;
-    let cell_h = 20 * theme::UNIT;
+    // The grid has to stop above the footer. On a screen too short for the
+    // panel's full height the footer moves up into the grid, and a cell under
+    // it would be covered by the footer yet still take clicks. Shrink the
+    // cells until the grid fits, and never below the icon they hold.
+    let mut items = items;
+    let grid_rows = ((items.len() as i32) + cols - 1) / cols;
+    let grid_h = (footer.y - theme::PAD - grid_top).max(0);
+    let cell_h = if grid_rows > 0 {
+        let fit = (grid_h - (grid_rows - 1) * theme::PAD) / grid_rows;
+        fit.clamp(theme::ICON_SIZE + theme::PAD, 20 * theme::UNIT)
+    } else {
+        20 * theme::UNIT
+    };
     let mut rows = Vec::with_capacity(items.len());
     for i in 0..items.len() {
         let col = (i as i32) % cols;
         let row = (i as i32) / cols;
-        rows.push(Rect::new(
+        let r = Rect::new(
             panel.x + theme::PAD * 2 + col * (cell_w + theme::PAD),
             grid_top + row * (cell_h + theme::PAD),
             cell_w,
             cell_h,
-        ));
+        );
+        // Even at the smallest cell height a very short screen can run out of
+        // room; a cell that would sit under the footer is dropped, and the
+        // app it stood for goes with it, so nothing is drawn but unreachable.
+        if r.bottom() > footer.y - theme::PAD {
+            break;
+        }
+        rows.push(r);
     }
+    items.truncate(rows.len());
 
     let power = Rect::new(footer.right() - theme::PAD * 2 - 8 * theme::UNIT, footer.y + theme::PAD, 8 * theme::UNIT, 8 * theme::UNIT);
     MenuLayout { panel, items, search, rows, power, footer }
@@ -106,7 +126,8 @@ impl MenuLayout {
         self.items.get(row).copied()
     }
 
-    /// The same answer as an index, in the order the keyboard moves through.
+    /// The same answer as an index, in the order the keyboard moves through:
+    /// the visible app cells first, then Power at `items.len()`.
     pub fn hit_index(&self, x: i32, y: i32) -> Option<usize> {
         for (i, r) in self.rows.iter().enumerate() {
             if r.contains(x, y) {
@@ -114,7 +135,10 @@ impl MenuLayout {
             }
         }
         if self.power.contains(x, y) {
-            return Some(APPS.len());
+            // Power's index is where the visible cells end, not the length of
+            // the whole app list: a filtered panel has fewer cells, and
+            // `action_at` reads this index against `items`.
+            return Some(self.items.len());
         }
         None
     }
@@ -196,6 +220,45 @@ mod tests {
         assert_eq!(m.hit(r.x + 1, r.y + 1), Some(APPS[1].action));
         assert_eq!(m.hit(m.power.x + 1, m.power.y + 1), Some(Action::Power));
         assert_eq!(m.hit(m.panel.x + 1, m.panel.y + 1), None);
+    }
+
+    #[test]
+    fn clicking_power_works_with_any_number_of_matches() {
+        // Power's index has to be where the visible cells end. It used to be
+        // the length of the whole app list, which `action_at` reads against
+        // `items`, so a filtered panel made the power control dead.
+        let t = taskbar::layout(1280, 768, &[]);
+        for query in ["", "fi", "zzz"] {
+            let m = layout_for(1280, 768, t.start, query);
+            let hit = m.hit_index(m.power.x + 1, m.power.y + 1);
+            assert_eq!(hit, Some(m.items.len()), "query {query:?}");
+            assert_eq!(m.action_at(hit.unwrap()), Some(Action::Power), "query {query:?}");
+            assert_eq!(m.hit(m.power.x + 1, m.power.y + 1), Some(Action::Power), "query {query:?}");
+        }
+        // And with exactly one result left, the cell before Power still works.
+        let m = layout_for(1280, 768, t.start, "fi");
+        assert_eq!(m.items.len(), 1);
+        let r = m.rows[0];
+        assert_eq!(m.hit(r.x + 1, r.y + 1), Some(APPS[m.items[0]].action));
+    }
+
+    #[test]
+    fn the_grid_never_runs_under_the_footer() {
+        // A screen too short for the panel's full height pulls the footer up
+        // into the grid; no cell may end up under it, and no app may be left
+        // in the list without a cell to click.
+        for h in [200, 240, 280, 300, 320, 360, 420, 600, 768, 1080] {
+            let t = taskbar::layout(1024, h, &[]);
+            let m = layout(1024, h, t.start);
+            assert_eq!(m.rows.len(), m.items.len(), "screen height {h}");
+            for r in &m.rows {
+                assert!(r.bottom() <= m.footer.y, "a cell ends at {} under a footer at {} on a {h} pixel screen", r.bottom(), m.footer.y);
+                assert!(r.bottom() <= m.panel.bottom(), "a cell ends below the panel on a {h} pixel screen");
+            }
+            for pair in m.rows.windows(2) {
+                assert!(pair[0].bottom() <= pair[1].y || pair[0].x != pair[1].x, "cells overlap on a {h} pixel screen");
+            }
+        }
     }
 
     #[test]

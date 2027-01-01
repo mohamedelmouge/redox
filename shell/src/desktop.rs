@@ -117,6 +117,25 @@ mod tests {
     }
 
     #[test]
+    fn the_double_click_window_is_measured_in_real_time() {
+        // Both sides of the 500 ms boundary, so the comparison cannot drift
+        // back to a constant without a test going red.
+        let mut s = DesktopState::default();
+        s.click(Some(1), 1000);
+        assert_eq!(s.click(Some(1), 1499), Some(1), "499 ms is still a double click");
+        let mut s = DesktopState::default();
+        s.click(Some(1), 1000);
+        assert_eq!(s.click(Some(1), 1500), Some(1), "500 ms is the last accepted gap");
+        let mut s = DesktopState::default();
+        s.click(Some(1), 1000);
+        assert_eq!(s.click(Some(1), 1501), None, "501 ms is two separate clicks");
+        // A second click on a different icon is never a double click.
+        let mut s = DesktopState::default();
+        s.click(Some(1), 1000);
+        assert_eq!(s.click(Some(2), 1001), None);
+    }
+
+    #[test]
     fn clicking_empty_desktop_clears_selection() {
         let mut s = DesktopState::default();
         s.click(Some(1), 1000);

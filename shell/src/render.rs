@@ -418,7 +418,7 @@ impl ShellView {
         }
         self.menu_query.push(ch);
         self.menu = startmenu::layout_for(self.w, self.h, self.taskbar.start, &self.menu_query);
-        self.menu_selected = Some(0);
+        self.menu_selected = self.first_selection();
     }
 
     /// Delete the last typed character.
@@ -428,7 +428,15 @@ impl ShellView {
         }
         self.menu_query.pop();
         self.menu = startmenu::layout_for(self.w, self.h, self.taskbar.start, &self.menu_query);
-        self.menu_selected = Some(0);
+        self.menu_selected = self.first_selection();
+    }
+
+    /// The selection a relayout starts on: the first cell, or nothing at all
+    /// when the query matched no app. Index zero with no results would point at
+    /// Power, which is the one control the search was not asking for, and Enter
+    /// would fire it.
+    fn first_selection(&self) -> Option<usize> {
+        if self.menu.items.is_empty() { None } else { Some(0) }
     }
 }
 
@@ -539,6 +547,24 @@ mod tests {
         v.menu_toggle();
         assert!(v.menu_query.is_empty(), "closing the menu clears the search");
         assert_eq!(v.menu.rows.len(), startmenu::APPS.len());
+    }
+
+    #[test]
+    fn a_query_with_no_matches_selects_nothing() {
+        // Zero results leaves nothing to point at. The selection used to fall
+        // on index zero, which is Power once the grid is empty, so Enter would
+        // have fired the one control the search did not ask for.
+        let mut v = ShellView::new(1280, 768, &[], theme::Theme::Light);
+        v.menu_toggle();
+        for ch in "zzz".chars() { v.menu_type(ch); }
+        assert!(v.menu.items.is_empty());
+        assert_eq!(v.menu_selected, None);
+        assert_eq!(v.menu_activate(), None, "Enter on an empty result must do nothing");
+        // Backspacing out of the empty state picks the first cell up again.
+        v.menu_backspace();
+        assert!(!v.menu.items.is_empty());
+        assert_eq!(v.menu_selected, Some(0));
+        assert_eq!(v.menu_activate(), Some(startmenu::APPS[v.menu.items[0]].action));
     }
 
     #[test]

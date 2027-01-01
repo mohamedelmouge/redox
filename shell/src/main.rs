@@ -435,7 +435,7 @@ fn main() {
                                     .enumerate()
                                     .find(|(i, _)| desktop::cell(*i, area).contains(x, y))
                                     .map(|(i, _)| i);
-                                if let Some(i) = view.desktop.click(hit, 0) {
+                                if let Some(i) = view.desktop.click(hit, started.elapsed().as_millis() as u64) {
                                     launch(desktop::ICONS[i].path);
                                 }
                                 dirty = true;
