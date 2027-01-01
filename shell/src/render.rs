@@ -189,10 +189,13 @@ impl ShellView {
                 s.rect(cell.x + 2, cell.y + 2, cell.w - 4, cell.h - 4, p.accent);
             }
             let ir = desktop::icon_rect(cell);
-            draw_icon_glyph(s, ir, desktop::ICONS[i].icon, p.on_accent, p.accent);
+            // Selected: white on the accent tile. Unselected: the ordinary text
+            // colour over the wallpaper, which is what is actually behind it.
+            let ink = if sel { p.on_accent } else { p.text };
+            let paper = if sel { p.accent } else { p.desktop_bg };
+            draw_icon_glyph(s, ir, desktop::ICONS[i].icon, ink, paper);
             let lr = desktop::label_rect(cell);
-            let col = if sel { p.on_accent } else { p.on_accent };
-            s.text_on(lr.x + 2, lr.y, 11, col, p.accent, desktop::ICONS[i].label);
+            s.text_on(lr.x + 2, lr.y, 11, ink, paper, desktop::ICONS[i].label);
         }
 
         if self.menu_open {

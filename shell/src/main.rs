@@ -6,7 +6,7 @@
 
 use redox_desktop_shell::panel::Rect;
 use redox_desktop_shell::render::ShellView;
-use redox_desktop_shell::startmenu::Action;
+use redox_desktop_shell::startmenu::{self, Action};
 use redox_desktop_shell::surface::{Color as ShellColor, Surface};
 use redox_desktop_shell::taskbar::TaskbarHit;
 use redox_desktop_shell::theme;
@@ -406,6 +406,16 @@ fn main() {
                         }
                         TaskbarHit::Window(id) => {
                             focus_window(id);
+                            dirty = true;
+                        }
+                        TaskbarHit::Pinned(i) => {
+                            // A pinned tile starts the app; it is not a window
+                            // to restore, so there is nothing to focus first.
+                            if let Some(item) = startmenu::APPS.get(i) {
+                                if let Action::Launch(path) = item.action {
+                                    launch(path);
+                                }
+                            }
                             dirty = true;
                         }
                         _ => {
