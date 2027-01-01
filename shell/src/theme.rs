@@ -44,6 +44,7 @@ pub const LIGHT: Palette = Palette {
 
 pub const DARK: Palette = Palette {
     desktop_bg: 0x0A2A44,
+    desktop_label: 0xC8D2DC,
     surface: 0x202020,
     surface_hover: 0x2C2C2C,
     surface_active: 0x383838,
