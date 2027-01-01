@@ -64,7 +64,7 @@ pub fn parse_window_list(text: &str) -> Vec<(u64, bool, bool, String)> {
         }
         let hidden = parts.next().map(|s| s == "1").unwrap_or(false);
         let title = parts.next().unwrap_or("");
-        if title.is_empty() || title == "shell" || title == "shell-bar" {
+        if title.is_empty() || title == "shell" || title == "shell-bar" || title == "shell-menu" {
             continue;
         }
         let focused = out.is_empty();

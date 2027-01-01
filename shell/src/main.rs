@@ -13,7 +13,7 @@ use redox_desktop_shell::theme;
 use redox_desktop_shell::desktop;
 
 use orbclient::{
-    Color, Event, EventOption, Renderer, Window, WindowFlag, K_0, K_1, K_2, K_3, K_4, K_5, K_6, K_7, K_8,
+    Color, Event, EventOption, MouseEvent, Renderer, Window, WindowFlag, K_0, K_1, K_2, K_3, K_4, K_5, K_6, K_7, K_8,
     K_9, K_A, K_B, K_BKSP, K_C, K_D, K_DOWN, K_E, K_ENTER, K_ESC, K_F, K_F1, K_G, K_H, K_I, K_J,
     K_K, K_L, K_M, K_N, K_O, K_P, K_Q, K_R, K_S, K_SUPER, K_T, K_U, K_UP, K_V, K_W, K_X, K_Y, K_Z,
 };
@@ -22,6 +22,9 @@ use redox_desktop_shell::font5x7;
 
 struct OrbitalSurface<'a> {
     window: &'a mut Window,
+    /// Screen x minus window x: 0 for the desktop window, the bar's left edge
+    /// for the bar window, and the panel's origin for the panel window.
+    dx: i32,
     /// Screen y minus window y: 0 for the desktop window, and the bar's top
     /// edge for the bar window, which sits at the bottom of the screen.
     dy: i32,
@@ -51,7 +54,7 @@ impl<'a> Surface for OrbitalSurface<'a> {
         if w <= 0 || h <= 0 {
             return;
         }
-        self.window.rect(x, y + self.dy, w as u32, h as u32, to_color(color));
+        self.window.rect(x + self.dx, y + self.dy, w as u32, h as u32, to_color(color));
     }
 
     /// The bitmap fallback: one scaled rect per lit pixel, used only when the
@@ -65,7 +68,7 @@ impl<'a> Surface for OrbitalSurface<'a> {
                     for col in 0..font5x7::GLYPH_W {
                         if bits & (1 << (font5x7::GLYPH_W - 1 - col)) != 0 {
                             self.window.rect(
-                                cx + col * scale,
+                                cx + col * scale + self.dx,
                                 y + self.dy + row as i32 * scale,
                                 scale as u32,
                                 scale as u32,
@@ -301,8 +304,8 @@ fn main() {
     let mut left_down = false;
     let mut shown_clock = (0u8, 0u8);
 
-    let mut menu_raised = false;
-    let mut menu_prev: Option<u64> = None;
+    let mut menu_shown = false;
+    let mut menu_window: Option<Window> = None;
     'outer: loop {
         // The taskbar clock is the wall clock, not a placeholder: recompute it
         // every pass and repaint when the minute turns over.
@@ -319,36 +322,55 @@ fn main() {
             dirty = true;
         }
 
-        // The Start panel is painted into the desktop window, and the desktop
-        // sits behind every app window, so with an app focused the panel would
-        // be drawn where nothing can see it. Raising the desktop through the
-        // server's focus path is what puts the panel above an app; closing the
-        // menu hands the front back to the app that had it.
-        if view.menu_open != menu_raised {
-            menu_raised = view.menu_open;
-            if menu_raised {
-                menu_prev = first_app_id();
-                if let Some(id) = titled_window_id("shell") {
-                    focus_window(id);
+        // The Start panel gets its own window on top, the way the taskbar does.
+        // The desktop window sits behind the apps, so a panel painted there is
+        // drawn where nothing can see it as soon as an app covers the screen.
+        if view.menu_open != menu_shown {
+            menu_shown = view.menu_open;
+            if menu_shown {
+                let p = view.menu.panel;
+                menu_window = Window::new_flags(
+                    p.x - 3,
+                    p.y - 3,
+                    (p.w + 6) as u32,
+                    (p.h + 6) as u32,
+                    "shell-menu",
+                    &[WindowFlag::Front, WindowFlag::Async, WindowFlag::Borderless],
+                );
+                if let Some(w) = menu_window.as_mut() {
+                    w.set(to_color(theme::LIGHT.surface));
                 }
-            } else if let Some(id) = menu_prev.take() {
-                focus_window(id);
+            } else {
+                // Dropping the window closes it.
+                menu_window = None;
             }
             dirty = true;
         }
 
         if dirty {
             {
-                let mut s = OrbitalSurface { window: &mut window, dy: 0, face: face.as_ref() };
+                let mut s = OrbitalSurface { window: &mut window, dx: 0, dy: 0, face: face.as_ref() };
                 view.paint_desktop(&mut s);
             }
             {
                 let mut s = OrbitalSurface {
                     window: &mut bar_window,
+                    dx: 0,
                     dy: -bar_top,
                     face: face.as_ref(),
                 };
                 view.paint_bar(&mut s);
+            }
+            if let Some(w) = menu_window.as_mut() {
+                let p = view.menu.panel;
+                let mut s = OrbitalSurface {
+                    window: w,
+                    dx: -(p.x - 3),
+                    dy: -(p.y - 3),
+                    face: face.as_ref(),
+                };
+                view.paint_menu_panel(&mut s);
+                w.sync();
             }
             if !font_reported {
                 font_reported = true;
@@ -372,6 +394,20 @@ fn main() {
         }
         for event in bar_window.events() {
             events.push((true, event));
+        }
+        if let Some(w) = menu_window.as_mut() {
+            let p = view.menu.panel;
+            for event in w.events() {
+                // The panel's window has its own origin; the handlers work in
+                // screen coordinates.
+                let shifted = match event.to_option() {
+                    EventOption::Mouse(m) => {
+                        MouseEvent { x: m.x + p.x - 3, y: m.y + p.y - 3 }.to_event()
+                    }
+                    _ => event,
+                };
+                events.push((false, shifted));
+            }
         }
         for (from_bar, event) in events {
             match event.to_option() {

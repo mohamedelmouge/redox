@@ -300,6 +300,13 @@ impl ShellView {
         self.paint_bar(s);
     }
 
+    /// The Start panel on its own, for its own window.
+    pub fn paint_menu_panel(&self, s: &mut dyn Surface) {
+        if self.menu_open {
+            self.paint_menu(s);
+        }
+    }
+
     fn paint_menu(&self, s: &mut dyn Surface) {
         let p = self.palette;
         let m = &self.menu;
