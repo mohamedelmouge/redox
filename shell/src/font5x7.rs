@@ -4,6 +4,20 @@
 //! a font file being present, so the glyphs are data here. Uppercase, digits and
 //! the few punctuation marks the chrome uses; each glyph is seven rows of five
 //! bits, top row first.
+//!
+//! This is the fallback, not the face: when any font file in the image parses,
+//! the shell draws with that and this table is only used by a shell that found
+//! no font at all. Two limits follow, and both are deliberate rather than
+//! unfinished work:
+//!
+//! - There is no lowercase of its own. `glyph` upper-cases its argument, so
+//!   "Files" draws as "FILES". Seven rows of five bits cannot carry a
+//!   lowercase alphabet that reads well at this size, and a fallback that
+//!   looks consistent beats one that looks half drawn.
+//! - There are no non-Latin glyphs. A character with no glyph here draws
+//!   nothing and still takes an advance, so a label in a script this table does
+//!   not cover comes out blank rather than garbled. Covering other scripts
+//!   needs a real face, which is why `face::IMAGE_FONTS` is tried first.
 
 pub const GLYPH_W: i32 = 5;
 pub const GLYPH_H: i32 = 7;
@@ -84,6 +98,17 @@ mod tests {
     #[test]
     fn unknown_characters_have_no_glyph() {
         assert!(glyph('@').is_none());
+    }
+
+    #[test]
+    fn a_character_the_table_does_not_have_draws_nothing_but_still_takes_space() {
+        // The documented limit: no glyph for a non-Latin character, but the
+        // width still counts it, so layout stays predictable.
+        assert!(glyph('\u{4e2d}').is_none());
+        assert!(glyph('\u{0416}').is_none());
+        assert_eq!(text_width("\u{4e2d}", 1), ADVANCE);
+        // Lowercase is drawn as uppercase rather than dropped.
+        assert_eq!(glyph('f'), glyph('F'));
     }
 
     #[test]

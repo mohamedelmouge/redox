@@ -26,10 +26,37 @@ pub struct Glyph {
     pub cov: Vec<u8>,
 }
 
+/// The glyph cache is bounded. The shell draws a handful of strings at a
+/// handful of sizes, so it normally holds a few dozen entries; a cap only
+/// matters if something draws a lot of different text at many sizes, and then
+/// a bounded cache is the difference between a slow shell and a dead one.
+const MAX_CACHED_GLYPHS: usize = 1024;
+/// Coverage bytes are the expensive half: one glyph at 20 px is a few hundred
+/// bytes, at 60 px a few thousand.
+const MAX_CACHED_BYTES: usize = 4 << 20;
+/// Sizes outside this range are drawn but not kept: a size of zero has no
+/// glyph, and a size in the thousands would make one entry cost megabytes.
+const CACHE_MIN_PX: i32 = 1;
+const CACHE_MAX_PX: i32 = 96;
+
+/// Whether a glyph at this size may be cached at all.
+fn cacheable_px(px: i32) -> bool {
+    (CACHE_MIN_PX..=CACHE_MAX_PX).contains(&px)
+}
+
+/// Whether a cache holding `entries` glyphs and `bytes` of coverage has room
+/// for one more of `add` bytes.
+fn has_room(entries: usize, bytes: usize, add: usize) -> bool {
+    entries < MAX_CACHED_GLYPHS && bytes.saturating_add(add) <= MAX_CACHED_BYTES
+}
+
 pub struct Face {
     font: Font<'static>,
     glyphs: RefCell<HashMap<(char, i32), Rc<Glyph>>>,
     ascents: RefCell<HashMap<i32, i32>>,
+    /// Running total of coverage bytes in `glyphs`, kept so the cap can be
+    /// checked without summing the map on every glyph.
+    cache_bytes: std::cell::Cell<usize>,
     /// Size of the font file this face was built from, kept so the shell can
     /// say what the face actually costs it.
     data_len: usize,
@@ -54,6 +81,7 @@ impl Face {
             font,
             glyphs: RefCell::new(HashMap::new()),
             ascents: RefCell::new(HashMap::new()),
+            cache_bytes: std::cell::Cell::new(0),
             data_len,
         })
     }
@@ -64,9 +92,10 @@ impl Face {
     }
 
     /// Bytes of rasterized glyph coverage cached so far. Grows with the number
-    /// of distinct characters drawn at each size, then stops.
+    /// of distinct characters drawn at each size, and is capped: see
+    /// `MAX_CACHED_GLYPHS` and `MAX_CACHED_BYTES`.
     pub fn cache_len(&self) -> usize {
-        self.glyphs.borrow().values().map(|g| g.cov.len()).sum()
+        self.cache_bytes.get()
     }
 
     /// Distinct glyphs cached, for the same line of accounting.
@@ -124,7 +153,19 @@ impl Face {
             }
         }
         let g = Rc::new(placed.unwrap_or(Glyph { advance, x: 0, y: 0, w: 0, h: 0, cov: Vec::new() }));
-        self.glyphs.borrow_mut().insert((ch, px), Rc::clone(&g));
+        if cacheable_px(px) {
+            let mut map = self.glyphs.borrow_mut();
+            // A full cache is dropped whole rather than evicted one entry at a
+            // time: the working set is a few dozen glyphs, so a full cache means
+            // something unusual drew a lot of text, and refilling costs one
+            // pass. Dropping everything keeps the bookkeeping at one counter.
+            if !has_room(map.len(), self.cache_bytes.get(), g.cov.len()) {
+                map.clear();
+                self.cache_bytes.set(0);
+            }
+            self.cache_bytes.set(self.cache_bytes.get() + g.cov.len());
+            map.insert((ch, px), Rc::clone(&g));
+        }
         g
     }
 
@@ -155,6 +196,30 @@ impl Face {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_glyph_cache_is_bounded() {
+        // The cap is a policy, so it is tested as one: a cache at the entry
+        // limit has no room, a cache at the byte limit has no room, and one
+        // byte under either still does.
+        assert!(has_room(0, 0, 1));
+        assert!(!has_room(MAX_CACHED_GLYPHS, 0, 1));
+        assert!(has_room(MAX_CACHED_GLYPHS - 1, 0, 1));
+        assert!(!has_room(0, MAX_CACHED_BYTES, 1));
+        assert!(has_room(0, MAX_CACHED_BYTES - 1, 1));
+        // Adding a size that would overflow the counter must not panic.
+        assert!(!has_room(0, usize::MAX, 1));
+    }
+
+    #[test]
+    fn only_plausible_sizes_are_cached() {
+        assert!(!cacheable_px(0));
+        assert!(!cacheable_px(-12));
+        assert!(cacheable_px(11));
+        assert!(cacheable_px(CACHE_MAX_PX));
+        assert!(!cacheable_px(CACHE_MAX_PX + 1));
+        assert!(!cacheable_px(i32::MAX));
+    }
 
     /// A face from the host's own fonts, so the tests need nothing from the
     /// image. Returns `None` when the host has no TrueType file to try.
