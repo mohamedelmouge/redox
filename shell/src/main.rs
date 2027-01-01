@@ -237,7 +237,18 @@ fn main() {
     // parked the loop here and froze the clock and the window list whenever
     // nothing was being clicked.
     let mut window =
-        match Window::new_flags(0, 0, screen_w, screen_h, "shell", &[WindowFlag::Async]) {
+        // Back keeps the desktop behind the applications: a normal window is
+        // raised when the user tabs through windows or clicks it, and a
+        // full-screen desktop window raised over the apps leaves the screen
+        // showing wallpaper while the taskbar still lists every window.
+        match Window::new_flags(
+            0,
+            0,
+            screen_w,
+            screen_h,
+            "shell",
+            &[WindowFlag::Async, WindowFlag::Back],
+        ) {
         Some(w) => w,
         None => {
             eprintln!("redox-desktop-shell: could not open a window, starting the launcher");

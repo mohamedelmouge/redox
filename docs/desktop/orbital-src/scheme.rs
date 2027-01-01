@@ -805,6 +805,12 @@ impl OrbitalScheme {
     // Note that the selectable windows maybe interlaced in the stack with non-selectable windows,
     // the first selectable window may not be the first in the stack and the bottom selectable
     // window may not be the last in the stack
+    /// The desktop, taskbar and Start panel belong to the shell. They are
+    /// always on screen and never take part in window switching.
+    fn is_shell_window(title: &str) -> bool {
+        matches!(title, "shell" | "shell-bar" | "shell-menu")
+    }
+
     fn super_tab(&mut self) {
         // Enter win_tabbing mode
         self.win_tabbing = true;
@@ -812,7 +818,11 @@ impl OrbitalScheme {
         let mut selectable_windows: Vec<WindowId> = vec![];
         for id in self.order.focus_order() {
             if let Some(window) = self.windows.get(&id) {
-                if !window.title.is_empty() {
+                // The shell's own windows are not things to tab to. Tabbing
+                // into the desktop window raises it over the applications and
+                // the screen shows nothing but wallpaper while the taskbar
+                // still lists every window.
+                if !window.title.is_empty() && !is_shell_window(&window.title) {
                     selectable_windows.push(id);
                 }
             }
