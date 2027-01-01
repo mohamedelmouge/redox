@@ -80,50 +80,32 @@ Apply after orbital-rounded-corners.patch, from the orbital source root: patch -
              }
 --- a/src/scheme.rs
 +++ b/src/scheme.rs
-@@ -209,9 +209,32 @@
-     // - Window sets cursor on/off
-     // - Window moves
-     fn update_cursor(&mut self, x: i32, y: i32, kind: CursorKind) {
-+        let (old_x, old_y) = (self.cursor_x, self.cursor_y);
-         self.cursor_x = x;
-         self.cursor_y = y;
- 
-+        // The caption buttons show a hover, so the title bar of a window the
-+        // pointer enters or leaves has to be repainted. Moving the pointer
-+        // damages only the cursor's own rect, so without this the hover would
-+        // wait for the next unrelated redraw.
-+        let mut dirty = Vec::new();
-+        for window in self.windows.values() {
-+            let over = |px: i32, py: i32| {
-+                window.close_contains(px, py)
-+                    || window.min_contains(px, py)
-+                    || window.max_contains(px, py)
-+            };
-+            if over(old_x, old_y) || over(x, y) {
-+                let title = window.title_rect();
-+                if !title.is_empty() {
-+                    dirty.push(title);
-+                }
-+            }
-+        }
-+        for rect in dirty {
-+            self.compositor.schedule(rect);
-+        }
-+
-         let cursor = self.cursors.get(&kind).unwrap();
- 
-         let w = cursor.width() as i32;
-@@ -673,6 +696,9 @@
+@@ -673,6 +673,24 @@
              }
          }
  
 +        // The caption buttons need the pointer position; read it before the
 +        // closure borrows the compositor.
 +        let cursor = (self.cursor_x, self.cursor_y);
++        // Moving the pointer damages only the cursor's own rect, so a title bar
++        // under the pointer has to be added to the damage set here, on the same
++        // pass that has the fresh position. Otherwise the hover waits for the
++        // next unrelated redraw.
++        for window in self.windows.values() {
++            if window.close_contains(cursor.0, cursor.1)
++                || window.min_contains(cursor.0, cursor.1)
++                || window.max_contains(cursor.0, cursor.1)
++            {
++                let title = window.title_rect();
++                if !title.is_empty() {
++                    self.compositor.schedule(title);
++                }
++            }
++        }
          self.compositor.redraw(|display, rect| {
              display.rect(&rect, self.config.background_color.into());
  
-@@ -684,6 +710,7 @@
+@@ -684,6 +702,7 @@
                          display,
                          &rect,
                          focused,
