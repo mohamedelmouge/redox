@@ -102,7 +102,7 @@ impl<'a> Surface for OrbitalSurface<'a> {
             px.push((gx, gy, blend(backdrop, color, cov)));
         });
         for (gx, gy, c) in px {
-            self.window.rect(gx, gy + self.dy, 1, 1, to_color(c));
+            self.window.rect(gx + self.dx, gy + self.dy, 1, 1, to_color(c));
         }
     }
 }
