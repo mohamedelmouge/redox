@@ -399,23 +399,6 @@ fn main() {
                         continue;
                     }
                     let (x, y) = pointer;
-                    {
-                        use std::io::Write as _;
-                        if let Ok(mut f) = std::fs::OpenOptions::new()
-                            .create(true)
-                            .append(true)
-                            .open("/home/user/shell-click.log")
-                        {
-                            let _ = writeln!(
-                                f,
-                                "click pointer=({},{}) hit={:?} menu_open={}",
-                                x,
-                                y,
-                                view.taskbar.hit(x, y),
-                                view.menu_open
-                            );
-                        }
-                    }
                     match view.taskbar.hit(x, y) {
                         TaskbarHit::Start => {
                             view.menu_toggle();
@@ -534,16 +517,6 @@ fn main() {
                     "shell-menu",
                     &[WindowFlag::Front, WindowFlag::Async, WindowFlag::Borderless],
                 );
-                {
-                    use std::io::Write as _;
-                    if let Ok(mut f) = std::fs::OpenOptions::new()
-                        .create(true)
-                        .append(true)
-                        .open("/home/user/shell-click.log")
-                    {
-                        let _ = writeln!(f, "panel window created: {}", menu_window.is_some());
-                    }
-                }
                 if let Some(w) = menu_window.as_mut() {
                     w.set(to_color(theme::LIGHT.surface));
                     let mut s = OrbitalSurface {
