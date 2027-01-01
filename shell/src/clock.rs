@@ -122,7 +122,8 @@ mod tests {
             assert!((1..=31).contains(&d) && (1..=12).contains(&mo), "date {d}/{mo} at offset {off}");
         }
         assert_eq!(clock_from(0, 24), (0, 0));
-        assert_eq!(date_from(0, 24), (1, 1));
+        // +24 hours from the epoch is the next day, not the same one.
+        assert_eq!(date_from(0, 24), (2, 1));
         assert_eq!(clock_from(0, -24), (0, 0));
         assert_eq!(date_from(0, -24), (31, 12));
         // An offset outside the plausible range is clamped, not multiplied in.
