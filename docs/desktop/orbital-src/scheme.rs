@@ -482,18 +482,7 @@ impl OrbitalScheme {
         if create_new {
             window.maps += 1;
         }
-        let rect = window.rect();
-        let visible = !window.hidden && !rect.is_empty();
-        let image = window.map();
-        // A window that maps its buffer is about to draw its first frame, and
-        // the compositor only draws what has been damaged. Without this the
-        // first frame of a window that maps before it syncs is never composited
-        // and the window stays invisible until something else repaints there -
-        // cosmic-edit is exactly that case.
-        if create_new && visible {
-            self.compositor.schedule(rect);
-        }
-        Ok(image)
+        Ok(window.map())
     }
 
     /// Free a reference to the window's image, for use by funmap
