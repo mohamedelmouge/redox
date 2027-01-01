@@ -418,7 +418,10 @@ fn main() {
                     // desktop underneath.
                     if view.context.is_some() {
                         match view.context_click(x, y) {
-                            Some(context::ContextAction::NewWindow) => launch("/usr/bin/cosmic-term"),
+                            Some(context::ContextAction::NewWindow) => {
+                                launch("/usr/bin/cosmic-term");
+                                view.note_launch("/usr/bin/cosmic-term");
+                            }
                             Some(context::ContextAction::ArrangeIcons) => view.arrange_icons(),
                             Some(context::ContextAction::ChangeWallpaper) => view.next_wallpaper(),
                             None => {}
@@ -441,6 +444,7 @@ fn main() {
                             if let Some(item) = startmenu::APPS.get(i) {
                                 if let Action::Launch(path) = item.action {
                                     launch(path);
+                                    view.note_launch(path);
                                 }
                             }
                             dirty = true;
@@ -452,7 +456,10 @@ fn main() {
                             } else if view.menu_open {
                                 if let Some(action) = view.menu.hit(x, y) {
                                     match action {
-                                        Action::Launch(path) => launch(path),
+                                        Action::Launch(path) => {
+                                            launch(path);
+                                            view.note_launch(path);
+                                        }
                                         Action::Settings => view.open_settings(),
                                         Action::Power => {}
                                     }
@@ -463,6 +470,7 @@ fn main() {
                                 let hit = view.icon_at(x, y);
                                 if let Some(i) = view.desktop.click(hit, started.elapsed().as_millis() as u64) {
                                     launch(desktop::ICONS[i].path);
+                                    view.note_launch(desktop::ICONS[i].path);
                                 }
                                 dirty = true;
                             }
@@ -509,7 +517,10 @@ fn main() {
                             let opened = matches!(view.menu_activate(), Some(Action::Settings));
                             if let Some(action) = view.menu_activate() {
                                 match action {
-                                    Action::Launch(path) => launch(path),
+                                    Action::Launch(path) => {
+                                        launch(path);
+                                        view.note_launch(path);
+                                    }
                                     Action::Settings => view.open_settings(),
                                     Action::Power => {}
                                 }

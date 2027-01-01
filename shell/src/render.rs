@@ -37,6 +37,9 @@ pub struct ShellView {
     pub settings_cat: settings::Category,
     /// The desktop's right-click menu, when it is open.
     pub context: Option<context::ContextLayout>,
+    /// The apps launched from the shell, most recent first, at most five. The
+    /// Start panel lists them under the grid.
+    pub recent: Vec<usize>,
     /// Which desktop icon each cell shows. "Arrange icons" reorders this, so
     /// the icons move without the icon table itself changing.
     pub desktop_order: Vec<usize>,
@@ -122,6 +125,7 @@ impl ShellView {
             settings_open: false,
             settings_cat: settings::Category::Appearance,
             context: None,
+            recent: Vec::new(),
             desktop_order: (0..desktop::ICONS.len()).collect(),
         }
     }
@@ -146,7 +150,7 @@ impl ShellView {
             return false;
         }
         self.taskbar = taskbar::layout(self.w, self.h, windows);
-        self.menu = startmenu::layout(self.w, self.h, self.taskbar.start);
+        self.relayout();
         true
     }
 
@@ -258,6 +262,27 @@ impl ShellView {
     pub fn next_wallpaper(&mut self) {
         let next = (self.wallpaper + 1) % 3;
         self.apply(settings::Change::SetWallpaper(next));
+    }
+
+    /// Remember an app the shell just started. A program that is not in the
+    /// Start list is not remembered: the list has to be able to launch what it
+    /// shows, and it can only launch what it knows.
+    pub fn note_launch(&mut self, path: &str) {
+        let Some(app) = startmenu::APPS
+            .iter()
+            .position(|a| a.action == startmenu::Action::Launch(path))
+        else {
+            return;
+        };
+        self.recent.retain(|a| *a != app);
+        self.recent.insert(0, app);
+        self.recent.truncate(5);
+        self.relayout();
+    }
+
+    /// Rebuild the panel layout from the current query and recent list.
+    fn relayout(&mut self) {
+        self.menu = startmenu::layout_with(self.w, self.h, self.taskbar.start, &self.menu_query, &self.recent);
     }
 
     pub fn open_settings(&mut self) {
@@ -610,6 +635,18 @@ impl ShellView {
             s.text_on(r.x + (r.w - label_w) / 2, tile.bottom() + 8, 11, fg, label_bg, label);
         }
 
+        // Recent apps, under the grid. A caption only when there is a list.
+        if !m.recent_rows.is_empty() {
+            let top = m.recent_rows[0].0;
+            s.text_on(m.panel.x + theme::PAD * 2, top.y - theme::PAD * 2 - 6, 13, p.text, p.surface, "Recent");
+            for (r, app) in &m.recent_rows {
+                s.rect(r.x, r.y, r.w, r.h, p.surface_hover);
+                let tile = crate::panel::Rect::new(r.x + theme::PAD, r.y + (r.h - 24) / 2, 24, 24);
+                draw_icon_glyph(s, tile, startmenu::APPS[*app].icon, p.text, p.surface_hover);
+                s.text_on(tile.right() + theme::PAD * 2, r.y + (r.h - 13) / 2, 13, p.text, p.surface_hover, startmenu::APPS[*app].label);
+            }
+        }
+
         // What the search field found, said in words when it found nothing.
         if m.items.is_empty() {
             s.text_on(m.panel.x + theme::PAD * 2, m.search.bottom() + 4 * theme::UNIT, 13, p.text_muted, p.surface, "No matches");
@@ -669,7 +706,7 @@ impl ShellView {
         self.menu_selected = if self.menu_open { Some(0) } else { None };
         if !self.menu_open {
             self.menu_query.clear();
-            self.menu = startmenu::layout(self.w, self.h, self.taskbar.start);
+            self.relayout();
         }
     }
 
@@ -680,7 +717,7 @@ impl ShellView {
             return;
         }
         self.menu_query.push(ch);
-        self.menu = startmenu::layout_for(self.w, self.h, self.taskbar.start, &self.menu_query);
+        self.relayout();
         self.menu_selected = self.first_selection();
     }
 
@@ -690,7 +727,7 @@ impl ShellView {
             return;
         }
         self.menu_query.pop();
-        self.menu = startmenu::layout_for(self.w, self.h, self.taskbar.start, &self.menu_query);
+        self.relayout();
         self.menu_selected = self.first_selection();
     }
 
@@ -853,6 +890,47 @@ mod tests {
         assert_ne!(first[1], second[1], "the first band is a different colour");
         assert_eq!(first[0], second[0], "the fill under the bands is unchanged");
         assert!(!v.apply(settings::Change::SetWallpaper(1)));
+    }
+
+    #[test]
+    fn launching_an_app_puts_it_at_the_top_of_the_recent_list() {
+        let mut v = ShellView::new(1280, 768, &[], theme::Theme::Light);
+        assert!(v.menu.recent_rows.is_empty(), "nothing launched yet, nothing listed");
+        v.note_launch("/usr/bin/cosmic-files");
+        v.note_launch("/usr/bin/cosmic-term");
+        assert_eq!(v.recent.len(), 2);
+        assert_eq!(v.recent[0], 0, "Terminal is the most recent");
+        // Launching the same app again moves it up rather than listing it twice.
+        v.note_launch("/usr/bin/cosmic-files");
+        assert_eq!(v.recent.len(), 2);
+        assert_eq!(v.recent[0], 1, "Files is now the most recent");
+        // A program the Start list does not know is not remembered.
+        v.note_launch("/usr/bin/something-else");
+        assert_eq!(v.recent.len(), 2);
+        // The list is capped.
+        for _ in 0..10 {
+            v.note_launch("/usr/bin/cosmic-edit");
+            v.note_launch("/usr/bin/viewer");
+        }
+        assert!(v.recent.len() <= 5);
+    }
+
+    #[test]
+    fn the_recent_list_is_painted_and_a_click_launches_it() {
+        let mut v = ShellView::new(1280, 768, &[], theme::Theme::Light);
+        v.note_launch("/usr/bin/cosmic-term");
+        v.menu_toggle();
+        assert_eq!(v.menu.recent_rows.len(), 1);
+        let mut r = Recorder::default();
+        v.paint(&mut r);
+        let labels: Vec<&str> = r.texts.iter().map(|t| t.4.as_str()).collect();
+        assert!(labels.contains(&"Recent"));
+        let (row, app) = v.menu.recent_rows[0];
+        assert_eq!(startmenu::APPS[app].label, "Terminal");
+        assert_eq!(v.menu.hit(row.x + 2, row.y + 2), Some(startmenu::APPS[app].action));
+        // A search hides the list: it is not an answer to the query.
+        v.menu_type('f');
+        assert!(v.menu.recent_rows.is_empty());
     }
 
     #[test]

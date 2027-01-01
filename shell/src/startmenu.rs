@@ -43,6 +43,11 @@ pub struct MenuLayout {
     pub power: Rect,
     /// Footer strip at the bottom, holding the user and the power control.
     pub footer: Rect,
+    /// The recent-app rows, paired with the app each one launches.
+    pub recent_rows: Vec<(Rect, usize)>,
+    /// The recent-apps rows under the grid, in the order they are shown. Each
+    /// one is an index into `APPS`, so a click launches the app it names.
+    pub recent: Vec<usize>,
 }
 
 /// The apps whose label contains the query, case-insensitively. An empty query
@@ -61,6 +66,19 @@ pub fn layout(screen_w: i32, screen_h: i32, start: Rect) -> MenuLayout {
 }
 
 pub fn layout_for(screen_w: i32, screen_h: i32, start: Rect, query: &str) -> MenuLayout {
+    layout_with(screen_w, screen_h, start, query, &[])
+}
+
+/// The same, with the recent-apps list the shell keeps. Recent apps are hidden
+/// while a search is running: the search is the user asking for something
+/// specific, and a list of what they used last is noise next to the answer.
+pub fn layout_with(
+    screen_w: i32,
+    screen_h: i32,
+    start: Rect,
+    query: &str,
+    recent: &[usize],
+) -> MenuLayout {
     let items = matches(query);
     let w = theme::MENU_W.min(screen_w - theme::PAD * 2);
     let h = theme::MENU_H.min(screen_h - theme::PAD);
@@ -114,13 +132,41 @@ pub fn layout_for(screen_w: i32, screen_h: i32, start: Rect, query: &str) -> Men
     items.truncate(rows.len());
 
     let power = Rect::new(footer.right() - theme::PAD * 2 - 8 * theme::UNIT, footer.y + theme::PAD, 8 * theme::UNIT, 8 * theme::UNIT);
-    MenuLayout { panel, items, search, rows, power, footer }
+
+    // Recent apps sit under the grid, and only when the grid leaves room for
+    // them: a short screen keeps the app grid whole and drops the list rather
+    // than overlapping the footer.
+    let mut recent_rows = Vec::new();
+    let shown: Vec<usize> = if query.trim().is_empty() { recent.to_vec() } else { Vec::new() };
+    let grid_bottom = rows.last().map(|r| r.bottom()).unwrap_or(grid_top);
+    let recent_top = grid_bottom + theme::PAD * 3;
+    let recent_h = theme::MENU_ROW_H;
+    let room = footer.y - theme::PAD - recent_top;
+    let fit = if recent_h > 0 { (room / recent_h).max(0) as usize } else { 0 };
+    for (i, app) in shown.iter().take(fit).enumerate() {
+        recent_rows.push((
+            Rect::new(
+                panel.x + theme::PAD * 2,
+                recent_top + i as i32 * recent_h,
+                panel.w - theme::PAD * 4,
+                recent_h,
+            ),
+            *app,
+        ));
+    }
+    let recent_apps: Vec<usize> = recent_rows.iter().map(|(_, a)| *a).collect();
+    MenuLayout { panel, items, search, rows, power, footer, recent: recent_apps, recent_rows }
 }
 
 impl MenuLayout {
     /// What the pointer at (x, y) is over: an app cell, the power control, or
     /// nothing.
     pub fn hit(&self, x: i32, y: i32) -> Option<Action> {
+        for (r, app) in &self.recent_rows {
+            if r.contains(x, y) {
+                return Some(APPS[*app].action);
+            }
+        }
         self.hit_index(x, y).and_then(|i| self.action_at(i))
     }
 
