@@ -105,7 +105,7 @@ impl<'a> Surface for OrbitalSurface<'a> {
 /// The window server answers `/scheme/orbital/list` with one line per window:
 /// `<id> <x> <y> <w> <h> <hidden> <title>`. A line without a title is a window
 /// the server or this shell owns, so it gets no taskbar button.
-fn window_list() -> Vec<(u64, bool, bool)> {
+fn window_list() -> Vec<(u64, bool, bool, String)> {
     match std::fs::read_to_string("/scheme/orbital/list") {
         Ok(text) => redox_desktop_shell::taskbar::parse_window_list(&text),
         Err(_) => Vec::new(),
