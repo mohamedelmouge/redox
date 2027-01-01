@@ -1,5 +1,14 @@
 --- a/src/scheme.rs
 +++ b/src/scheme.rs
+@@ -11,7 +11,7 @@
+ use orbclient::*;
+ use syscall::error::{EBADF, Error, Result};
+ 
+-use crate::compositor::{Compositor, SCALE_BASELINE};
++use crate::compositor::{Compositor, Display, SCALE_BASELINE};
+ use crate::config::Config;
+ use crate::core::Properties;
+ use crate::widget::fps::FpsWidget;
 @@ -658,6 +658,8 @@
  
              for (id, focused) in self.order.iter_back_to_front() {
@@ -17,7 +26,7 @@
                  }
              }
  
-@@ -1854,3 +1857,95 @@
+@@ -1854,3 +1857,97 @@
          Ok(id)
      }
  }
@@ -40,7 +49,8 @@
 +impl CornerSave {
 +    fn radius(display: &Display, outer: Rect) -> i32 {
 +        let wanted = CORNER_RADIUS * display.scale() as i32;
-+        wanted.min(outer.width().min(outer.height()) / 2).max(0)
++        let limit = (outer.width().min(outer.height()) / 2) as i32;
++        wanted.min(limit).max(0)
 +    }
 +
 +    fn new(display: &mut Display, clip: &Rect, outer: Rect) -> Self {
@@ -57,6 +67,7 @@
 +        {
 +            return Self { boxes };
 +        }
++        let r = radius as u32;
 +        let corners = [
 +            (outer.left(), outer.top()),
 +            (outer.right() - radius, outer.top()),
@@ -64,13 +75,13 @@
 +            (outer.right() - radius, outer.bottom() - radius),
 +        ];
 +        for (x, y) in corners {
-+            let b = Rect::new(x, y, radius, radius)
++            let b = Rect::new(x, y, r, r)
 +                .intersection(clip)
 +                .intersection(&outer);
 +            if b.is_empty() {
 +                continue;
 +            }
-+            let mut pixels = Vec::with_capacity((b.width() * b.height()) as usize);
++            let mut pixels = Vec::with_capacity(b.area());
 +            for row in display.roi_mut(&b).rows() {
 +                pixels.extend_from_slice(row);
 +            }
