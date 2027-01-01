@@ -265,6 +265,7 @@ fn main() {
     let mut left_down = false;
     let mut shown_clock = (0u8, 0u8);
 
+    let mut menu_raised = false;
     'outer: loop {
         // The taskbar clock is the wall clock, not a placeholder: recompute it
         // every pass and repaint when the minute turns over.
@@ -278,6 +279,16 @@ fn main() {
         // is re-read every pass: a window that opens, closes, is minimised or
         // takes focus shows up in the taskbar within one tick.
         if view.set_windows(&window_list()) {
+            dirty = true;
+        }
+
+        // The Start panel is painted into the desktop window, and the desktop
+        // sits behind every app window, so with an app focused the panel would
+        // be drawn where nothing can see it. While the menu is open the desktop
+        // has to be on top.
+        if view.menu_open != menu_raised {
+            menu_raised = view.menu_open;
+            window.set_flag(WindowFlag::Front, menu_raised);
             dirty = true;
         }
 
