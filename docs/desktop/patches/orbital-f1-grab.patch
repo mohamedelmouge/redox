@@ -1,0 +1,28 @@
+F1 reaches the shell whichever window has focus (2026 orbital, mirror commit a6132b1c2a).
+Apply after orbital-close-hover.patch, from the orbital source root: patch -p1 < orbital-f1-grab.patch
+--- a/src/scheme.rs
++++ b/src/scheme.rs
+@@ -1151,6 +1151,23 @@
+             return;
+         }
+ 
++        // F1 belongs to the shell whichever window has focus. Without this the
++        // Start menu is unreachable by keyboard as soon as an app takes focus,
++        // because the key goes to that app and never reaches the shell.
++        if event.scancode == orbclient::K_F1 {
++            let shell = self
++                .windows
++                .iter()
++                .find(|(_, window)| window.title == "shell-bar")
++                .map(|(id, _)| *id);
++            if let Some(id) = shell {
++                if let Some(window) = self.windows.get_mut(&id) {
++                    window.event(event.to_event());
++                    return;
++                }
++            }
++        }
++
+         // send non-Super key events to the front window
+         if self.modifier_state & SUPER_MODIFIER == 0 {
+             if let Some(id) = self.order.focused() {
