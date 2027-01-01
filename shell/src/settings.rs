@@ -17,13 +17,15 @@ pub enum Category {
     About,
 }
 
+/// The categories the sidebar shows. A category whose page would be empty is
+/// not here: a row that opens onto nothing is the same fault as a control that
+/// does nothing, and both are the thing this shell is trying not to ship.
+/// Display, Network, Users and About come back when the shell can do something
+/// on them - a resolution to set, a network to join, a password to change,
+/// something true to say about the build.
 pub const CATEGORIES: &[(&str, Category)] = &[
     ("Appearance", Category::Appearance),
-    ("Display", Category::Display),
-    ("Network", Category::Network),
     ("Time", Category::Time),
-    ("Users", Category::Users),
-    ("About", Category::About),
 ];
 
 /// What a control actually changes. The shell implements these; anything it
@@ -78,9 +80,10 @@ pub fn controls(cat: Category) -> &'static [Control] {
         Control { label: "24-hour clock", kind: ControlKind::Radio(true), change: Change::Toggle24Hour(true) },
         Control { label: "12-hour clock", kind: ControlKind::Radio(false), change: Change::Toggle24Hour(false) },
     ];
-    const USERS: &[Control] = &[
-        Control { label: "Change password", kind: ControlKind::Action, change: Change::ChangePassword },
-    ];
+    // Change password used to sit here. The shell cannot change one: it has no
+    // password store and no PAM conversation. The row is gone with the rest of
+    // the controls that only named something.
+    const USERS: &[Control] = &[];
     const DISPLAY: &[Control] = &[];
     const NETWORK: &[Control] = &[];
     const ABOUT: &[Control] = &[];
@@ -170,6 +173,22 @@ mod tests {
         assert!(rows.iter().any(|c| c.change == Change::Toggle24Hour(false)),
             "12-hour has to be selectable, or the row is a lie");
         assert_eq!(rows.iter().filter(|c| matches!(c.kind, ControlKind::Radio(true))).count(), 1);
+    }
+
+    #[test]
+    fn every_category_in_the_sidebar_has_something_to_act_on() {
+        // A category that opens onto an empty page is a dead end, so the
+        // sidebar only lists pages that have rows.
+        for (name, cat) in CATEGORIES {
+            assert!(!controls(*cat).is_empty(), "{name} opens onto nothing");
+        }
+        assert_eq!(CATEGORIES.len(), 2, "Appearance and Time are the wired ones");
+        assert!(CATEGORIES.iter().any(|(_, c)| *c == Category::Appearance));
+        assert!(CATEGORIES.iter().any(|(_, c)| *c == Category::Time));
+        for gone in [Category::Display, Category::Network, Category::Users, Category::About] {
+            assert!(!CATEGORIES.iter().any(|(_, c)| *c == gone), "{gone:?} is still listed");
+            assert!(controls(gone).is_empty(), "{gone:?} has rows but no page");
+        }
     }
 
     #[test]

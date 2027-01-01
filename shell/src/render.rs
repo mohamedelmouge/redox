@@ -789,8 +789,8 @@ mod tests {
         v.open_settings();
         assert!(v.settings_open && !v.menu_open);
         let l = settings::layout(v.w, v.h);
-        // The Time category is the fourth row of the sidebar.
-        let (r, cat) = l.sidebar[3];
+        // The Time category is the second row of the sidebar, after Appearance.
+        let (r, cat) = l.sidebar[1];
         assert_eq!(cat, settings::Category::Time);
         assert!(v.settings_click(r.x + 2, r.y + 2));
         assert_eq!(v.settings_cat, settings::Category::Time);
@@ -815,6 +815,8 @@ mod tests {
         let labels: Vec<&str> = r.texts.iter().map(|t| t.4.as_str()).collect();
         assert!(labels.contains(&"Settings"));
         assert!(labels.contains(&"Appearance"));
+        assert!(labels.contains(&"Time"));
+        assert!(!labels.contains(&"About"), "an empty page is not in the sidebar");
         assert!(labels.contains(&"Light theme"));
         assert!(labels.contains(&"Dark theme"));
         // And it is the panel window's own paint, not the desktop's.
