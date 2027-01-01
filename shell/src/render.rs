@@ -775,9 +775,11 @@ mod tests {
         let first = frame_rects(&v);
         assert!(v.apply(settings::Change::SetWallpaper(1)));
         let second = frame_rects(&v);
-        // The wallpaper is the first band drawn; a different choice must show
-        // there, not just in a flag.
-        assert_ne!(first[0], second[0], "the first band is a different colour");
+        // Index 0 is the flat fill under everything, which is the palette's
+        // desktop colour and does not depend on the choice; the bands start at
+        // index 1 and those do.
+        assert_ne!(first[1], second[1], "the first band is a different colour");
+        assert_eq!(first[0], second[0], "the fill under the bands is unchanged");
         assert!(!v.apply(settings::Change::SetWallpaper(1)));
     }
 
