@@ -3,6 +3,7 @@
 //! drives it with an Orbital window.
 
 use crate::desktop::{self, DesktopState};
+use crate::settings;
 use crate::startmenu::{self, MenuLayout};
 use crate::surface::Surface;
 use crate::taskbar::{self, TaskbarLayout};
