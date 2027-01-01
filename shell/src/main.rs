@@ -107,44 +107,8 @@ impl<'a> Surface for OrbitalSurface<'a> {
 /// the server or this shell owns, so it gets no taskbar button.
 fn window_list() -> Vec<(u64, bool, bool)> {
     match std::fs::read_to_string("/scheme/orbital/list") {
-        Ok(text) => {
-            // Every 40th poll (about 10 s) record what the server said, so a
-            // frozen or empty list is visible from the console.
-            use std::sync::atomic::{AtomicU32, Ordering};
-            static POLLS: AtomicU32 = AtomicU32::new(0);
-            let n = POLLS.fetch_add(1, Ordering::Relaxed);
-            if n % 40 == 0 {
-                log_line(&format!("poll {n}: {text:?}"));
-            }
-            redox_desktop_shell::taskbar::parse_window_list(&text)
-        }
-        Err(err) => {
-            // The session's own stderr does not reach the console, so a failed
-            // read is recorded once where it can be read back from the console.
-            log_once(&format!("redox-desktop-shell: window list read failed: {err}"));
-            Vec::new()
-        }
-    }
-}
-
-/// Append one line to /home/user/shell.log. Diagnostics only: a shell with no
-/// writable home still runs.
-fn log_line(msg: &str) {
-    use std::io::Write;
-    if let Ok(mut file) = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open("/tmp/shell.log")
-    {
-        let _ = writeln!(file, "{msg}");
-    }
-}
-
-fn log_once(msg: &str) {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    static ONCE: AtomicBool = AtomicBool::new(false);
-    if !ONCE.swap(true, Ordering::Relaxed) {
-        log_line(msg);
+        Ok(text) => redox_desktop_shell::taskbar::parse_window_list(&text),
+        Err(_) => Vec::new(),
     }
 }
 
@@ -269,11 +233,6 @@ fn main() {
         &window_list(),
         theme::Theme::Light,
     );
-    log_line("redox-desktop-shell: start");
-    match std::fs::read_to_string("/scheme/orbital/list") {
-        Ok(text) => log_line(&format!("list ok: {:?}", text)),
-        Err(err) => log_line(&format!("list failed: {err}")),
-    }
     let mut dirty = true;
     let mut font_reported = false;
     let mut pointer = (0i32, 0i32);
@@ -292,9 +251,7 @@ fn main() {
         // The window list is the only source for what is on the screen, so it
         // is re-read every pass: a window that opens, closes, is minimised or
         // takes focus shows up in the taskbar within one tick.
-        let windows = window_list();
-        if view.set_windows(&windows) {
-            log_line(&format!("redox-desktop-shell: taskbar now has {} window buttons", windows.len()));
+        if view.set_windows(&window_list()) {
             dirty = true;
         }
 
