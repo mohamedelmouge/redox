@@ -224,11 +224,12 @@ fn main() {
     // the bar must stay above them, which is what Windows does with its
     // taskbar. Async for the same reason as the desktop window.
     let bar_h = theme::TASKBAR_H;
+    let bar_top = screen_h as i32 - bar_h;
     let mut bar_window = match Window::new_flags(
         0,
-        screen_h - bar_h,
+        bar_top as u32,
         screen_w,
-        bar_h,
+        bar_h as u32,
         "shell-bar",
         &[WindowFlag::Front, WindowFlag::Async],
     ) {
@@ -288,7 +289,7 @@ fn main() {
             {
                 let mut s = OrbitalSurface {
                     window: &mut bar_window,
-                    dy: -(screen_h - bar_h),
+                    dy: -bar_top,
                     face: face.as_ref(),
                 };
                 view.paint_bar(&mut s);
@@ -319,7 +320,7 @@ fn main() {
         for (from_bar, event) in events {
             match event.to_option() {
                 EventOption::Mouse(mouse) => {
-                    pointer = (mouse.x, mouse.y + if from_bar { screen_h - bar_h } else { 0 });
+                    pointer = (mouse.x, mouse.y + if from_bar { bar_top } else { 0 });
                 }
                 EventOption::Button(button) => {
                     // A click is a left press: orbclient reports position and
