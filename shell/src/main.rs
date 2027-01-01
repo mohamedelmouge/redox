@@ -299,6 +299,10 @@ fn main() {
 
     let mut menu_shown = false;
     let mut menu_window: Option<Window> = None;
+    // The panel window's geometry, so it is rebuilt when the panel changes
+    // size: the Start panel and the Settings panel are different rectangles,
+    // and a window made for one clips the other.
+    let mut menu_rect: Option<Rect> = None;
     'outer: loop {
         // The taskbar clock is the wall clock, not a placeholder: recompute it
         // every pass and repaint when the minute turns over.
@@ -522,10 +526,12 @@ fn main() {
         // One window serves the Start panel and Settings: whichever is open
         // decides its geometry, and closing both drops it.
         let panel_wanted = view.menu_open || view.settings_open;
-        if panel_wanted != menu_shown {
+        let panel_rect = view.front_panel();
+        if panel_wanted != menu_shown || (panel_wanted && menu_rect != Some(panel_rect)) {
             menu_shown = panel_wanted;
+            menu_rect = if panel_wanted { Some(panel_rect) } else { None };
             if menu_shown {
-                let p = view.front_panel();
+                let p = panel_rect;
                 menu_window = Window::new_flags(
                     p.x - 3,
                     p.y - 3,
