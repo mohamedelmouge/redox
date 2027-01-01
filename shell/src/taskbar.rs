@@ -61,7 +61,9 @@ pub fn layout(w: i32, h: i32, windows: &[(u64, bool, bool, String)]) -> TaskbarL
     let y = bar.y + (bar.h - control_h) / 2;
 
     let clock = Rect::new(bar.right() - CLOCK_W - theme::PAD, y, CLOCK_W, control_h);
-    let tray = Rect::new(clock.x - 3 * control_h - theme::PAD, y, 3 * control_h, control_h);
+    // A wider gap before the clock than between the tray glyphs, the way the
+    // Windows 11 bar separates the two.
+    let tray = Rect::new(clock.x - 3 * control_h - theme::PAD * 3, y, 3 * control_h, control_h);
 
     // Everything between the tray and the left edge is the centred group.
     let gap = theme::UNIT;

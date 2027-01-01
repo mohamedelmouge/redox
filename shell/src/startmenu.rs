@@ -61,8 +61,11 @@ pub fn layout_for(screen_w: i32, screen_h: i32, start: Rect, query: &str) -> Men
     let items = matches(query);
     let w = theme::MENU_W.min(screen_w - theme::PAD * 2);
     let h = theme::MENU_H.min(screen_h - theme::PAD);
-    // Centred over the Start button, opening upward, kept on screen.
-    let x = (start.x + start.w / 2 - w / 2).clamp(theme::PAD, (screen_w - w - theme::PAD).max(theme::PAD));
+    // Windows 11 centres the panel over the taskbar, not over the Start
+    // button, so it is centred on the screen; `start` only says which edge the
+    // panel opens from.
+    let _ = start;
+    let x = (screen_w / 2 - w / 2).clamp(theme::PAD, (screen_w - w - theme::PAD).max(theme::PAD));
     let y = (start.y - h - theme::PAD).max(theme::PAD);
     let panel = Rect::new(x, y, w, h);
 
