@@ -13,7 +13,7 @@ use redox_desktop_shell::theme;
 use redox_desktop_shell::desktop;
 
 use orbclient::{
-    Color, EventOption, Renderer, Window, WindowFlag, K_0, K_1, K_2, K_3, K_4, K_5, K_6, K_7, K_8,
+    Color, EventOption, Renderer, Window, K_0, K_1, K_2, K_3, K_4, K_5, K_6, K_7, K_8,
     K_9, K_A, K_B, K_BKSP, K_C, K_D, K_DOWN, K_E, K_ENTER, K_ESC, K_F, K_F1, K_G, K_H, K_I, K_J,
     K_K, K_L, K_M, K_N, K_O, K_P, K_Q, K_R, K_S, K_SUPER, K_T, K_U, K_UP, K_V, K_W, K_X, K_Y, K_Z,
 };
@@ -208,9 +208,11 @@ fn main() {
         Ok((w, h)) if w > 0 && h > 0 => (w, h),
         _ => (1024, 768),
     };
-    // Ask to be the front window: without a window manager nothing else hands
-    // the desktop window keyboard focus, and an unfocused window gets no keys.
-    let mut window = match Window::new_flags(0, 0, screen_w, screen_h, "shell", &[WindowFlag::Front]) {
+    // Do not ask for Front: that flag pins the desktop above every other
+    // window, so an app started from the taskbar or the console opened behind
+    // the wallpaper and was never visible. At boot this is the only window, so
+    // the display still gives it focus and the keys arrive.
+    let mut window = match Window::new_flags(0, 0, screen_w, screen_h, "shell", &[]) {
         Some(w) => w,
         None => {
             eprintln!("redox-desktop-shell: could not open a window, starting the launcher");
