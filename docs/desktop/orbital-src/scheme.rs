@@ -1174,6 +1174,32 @@ impl OrbitalScheme {
             return;
         }
 
+        // F1 belongs to the shell whichever window has focus. Without this the
+        // Start menu is unreachable by keyboard as soon as an app takes focus,
+        // because the key goes to that app and never reaches the shell. This
+        // file is compiled whole, after the patch series, so the grab has to
+        // live here: orbital-f1-grab.patch is overwritten by this copy.
+        if event.scancode == orbclient::K_F1 {
+            // The desktop window is the one the shell reads keys from when it
+            // has focus, so prefer it and fall back to the bar.
+            let shell = self
+                .windows
+                .iter()
+                .find(|(_, window)| window.title == "shell")
+                .or_else(|| {
+                    self.windows
+                        .iter()
+                        .find(|(_, window)| window.title == "shell-bar")
+                })
+                .map(|(id, _)| *id);
+            if let Some(id) = shell {
+                if let Some(window) = self.windows.get_mut(&id) {
+                    window.event(event.to_event());
+                    return;
+                }
+            }
+        }
+
         // send non-Super key events to the front window
         if self.modifier_state & SUPER_MODIFIER == 0 {
             if let Some(id) = self.order.focused() {
