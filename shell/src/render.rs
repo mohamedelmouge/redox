@@ -23,6 +23,16 @@ pub struct ShellView {
     pub menu_selected: Option<usize>,
     /// What has been typed into the Start panel's search field.
     pub menu_query: String,
+    /// The theme the user picked. The palette follows it.
+    pub theme: theme::Theme,
+    /// 24-hour clock, or 12-hour with am/pm. Set from Settings.
+    pub clock24: bool,
+    /// Which wallpaper is painted. Set from Settings.
+    pub wallpaper: u8,
+    /// The Settings panel, which shares the panel window with Start.
+    pub settings_open: bool,
+    /// The Settings category showing in the sidebar.
+    pub settings_cat: settings::Category,
 }
 
 /// One desktop icon: the 16x16 mask from `icons_data`, scaled to the tile and
@@ -99,6 +109,11 @@ impl ShellView {
             date: (1, 1),
             menu_selected: None,
             menu_query: String::new(),
+            theme,
+            clock24: true,
+            wallpaper: 0,
+            settings_open: false,
+            settings_cat: settings::Category::Appearance,
         }
     }
 
@@ -126,6 +141,98 @@ impl ShellView {
         true
     }
 
+    /// The time the taskbar shows, in the format Settings has chosen.
+    pub fn clock_label(&self) -> String {
+        let (h, m) = self.clock;
+        if self.clock24 {
+            format!("{:02}:{:02}", h, m)
+        } else {
+            // 12-hour: midnight and noon are both 12, the way a clock face
+            // reads, and the marker is lower case the way Windows shows it.
+            let hour = h % 12;
+            let hour = if hour == 0 { 12 } else { hour };
+            let marker = if h < 12 { "am" } else { "pm" };
+            format!("{}:{:02} {}", hour, m, marker)
+        }
+    }
+
+    /// Apply one change from the Settings panel. Returns whether anything
+    /// changed, so the caller only repaints when it did.
+    pub fn apply(&mut self, change: settings::Change) -> bool {
+        match change {
+            settings::Change::SetTheme(t) => {
+                if self.theme == t {
+                    return false;
+                }
+                self.theme = t;
+                self.palette = t.palette();
+                true
+            }
+            settings::Change::Toggle24Hour(on) => {
+                if self.clock24 == on {
+                    return false;
+                }
+                self.clock24 = on;
+                true
+            }
+            settings::Change::SetWallpaper(i) => {
+                if self.wallpaper == i {
+                    return false;
+                }
+                self.wallpaper = i;
+                true
+            }
+            // The rest are named by the model but not wired to a control yet,
+            // so nothing in the panel can ask for them.
+            settings::Change::SetAccent(_)
+            | settings::Change::SetMode(_, _)
+            | settings::Change::SetTimezone(_)
+            | settings::Change::ChangePassword => false,
+        }
+    }
+
+    /// The rectangle the panel window occupies: the Settings panel when it is
+    /// open, otherwise the Start panel.
+    pub fn front_panel(&self) -> crate::panel::Rect {
+        if self.settings_open {
+            settings::layout(self.w, self.h).panel
+        } else {
+            self.menu.panel
+        }
+    }
+
+    pub fn open_settings(&mut self) {
+        self.settings_open = true;
+        self.menu_open = false;
+        self.menu_query.clear();
+    }
+
+    /// A click inside the panel window. Returns true when it was on the
+    /// Settings panel at all, so the caller knows not to treat it as a click
+    /// on the desktop behind it.
+    pub fn settings_click(&mut self, x: i32, y: i32) -> bool {
+        if !self.settings_open {
+            return false;
+        }
+        let l = settings::layout(self.w, self.h);
+        if !l.panel.contains(x, y) {
+            return false;
+        }
+        if l.close.contains(x, y) {
+            self.settings_open = false;
+            return true;
+        }
+        if let Some(cat) = l.hit_sidebar(x, y) {
+            self.settings_cat = cat;
+            return true;
+        }
+        let controls = settings::controls(self.settings_cat);
+        if let Some(i) = l.hit_row(x, y, controls.len()) {
+            self.apply(controls[i].change);
+        }
+        true
+    }
+
     /// The desktop background: a blue field with a soft bloom in the middle, the
     /// way the current Windows wallpaper reads. Painted in bands so it needs
     /// nothing but `rect`.
@@ -133,14 +240,23 @@ impl ShellView {
         // A flat fill first, so the whole screen is painted even if a band is
         // skipped, then the gradient over it.
         s.rect(0, 0, self.w, self.h, self.palette.desktop_bg);
+        // Three wallpapers, chosen in Settings. The field colours are the
+        // difference; the bloom and the banding are the same drawing for all
+        // of them, so a new one is a colour, not a second painter.
+        let (top, bottom) = match self.wallpaper {
+            1 => ((6.0, 26.0, 40.0), (40.0, 74.0, 96.0)),
+            2 => ((10.0, 40.0, 44.0), (36.0, 104.0, 96.0)),
+            _ => ((8.0, 48.0, 110.0), (30.0, 118.0, 190.0)),
+        };
         let bands = 48;
         let (w, h) = (self.w, self.h);
         for i in 0..bands {
             let t = i as f32 / (bands - 1) as f32;
-            // top is a deeper blue, bottom lighter, like a lit surface
-            let r = (8.0 + 22.0 * (1.0 - t)) as u32;
-            let g = (48.0 + 70.0 * (1.0 - t)) as u32;
-            let b = (110.0 + 80.0 * (1.0 - t)) as u32;
+            // top is the deeper colour, bottom the lighter one, like a lit
+            // surface. `t` runs 0 at the top to 1 at the bottom.
+            let r = (top.0 + (bottom.0 - top.0) * t) as u32;
+            let g = (top.1 + (bottom.1 - top.1) * t) as u32;
+            let b = (top.2 + (bottom.2 - top.2) * t) as u32;
             let col = (r << 16) | (g << 8) | b;
             let y = (i as i32 * h) / bands;
             let y2 = (((i + 1) as i32 * h) / bands).max(y + 1);
@@ -291,9 +407,8 @@ impl ShellView {
         }
 
         // Clock: time over date, right aligned in the tray.
-        let (hh, mm) = self.clock;
         let (dd, mo) = self.date;
-        let time = format!("{:02}:{:02}", hh, mm);
+        let time = self.clock_label();
         let date = format!("{:02}/{:02}", dd, mo);
         let time_w = s.text_width(13, &time);
         let date_w = s.text_width(11, &date);
@@ -308,10 +423,85 @@ impl ShellView {
         self.paint_bar(s);
     }
 
-    /// The Start panel on its own, for its own window.
+    /// The panel window on its own: Settings when it is open, otherwise the
+    /// Start panel. One window serves both, so opening Settings over a running
+    /// app costs nothing new.
     pub fn paint_menu_panel(&self, s: &mut dyn Surface) {
-        if self.menu_open {
+        if self.settings_open {
+            self.paint_settings(s);
+        } else if self.menu_open {
             self.paint_menu(s);
+        }
+    }
+
+    fn paint_settings(&self, s: &mut dyn Surface) {
+        let p = self.palette;
+        let l = settings::layout(self.w, self.h);
+        let panel = l.panel;
+        // The window behind, then the sidebar, so the selected category reads
+        // as a different surface rather than a different colour of text.
+        s.rect(panel.x, panel.y, panel.w, panel.h, p.surface);
+        s.rect(panel.x, panel.y, panel.w, theme::TITLE_H, p.surface_hover);
+        s.text_on(panel.x + theme::PAD * 2, panel.y + (theme::TITLE_H - 13) / 2, 13, p.text, p.surface_hover, "Settings");
+        // Close button: an X drawn as two diagonals.
+        let c = l.close;
+        for i in 0..7 {
+            s.rect(c.x + c.w / 2 - 5 + i, c.y + c.h / 2 - 5 + i, 2, 1, p.text);
+            s.rect(c.x + c.w / 2 + 4 - i, c.y + c.h / 2 - 5 + i, 2, 1, p.text);
+        }
+        for (r, cat) in &l.sidebar {
+            let on = *cat == self.settings_cat;
+            if on {
+                s.rect(r.x, r.y, r.w, r.h, p.surface_active);
+                s.rect(r.x, r.y, 2, r.h, p.accent);
+            }
+            let name = settings::CATEGORIES
+                .iter()
+                .find(|(_, c)| c == cat)
+                .map(|(n, _)| *n)
+                .unwrap_or("");
+            s.text_on(r.x + theme::PAD * 2, r.y + (r.h - 13) / 2, 13, p.text, if on { p.surface_active } else { p.surface }, name);
+        }
+        let controls = settings::controls(self.settings_cat);
+        if controls.is_empty() {
+            let r = l.rows[0];
+            s.text_on(r.x, r.y + 4, 13, p.text_muted, p.surface, "Nothing here yet");
+            return;
+        }
+        for (i, control) in controls.iter().enumerate() {
+            let Some(r) = l.rows.get(i) else { break };
+            s.rect(r.x, r.y, r.w, r.h, p.surface_hover);
+            s.text_on(r.x + theme::PAD * 2, r.y + (r.h - 13) / 2, 13, p.text, p.surface_hover, control.label);
+            // The state marker on the right: a filled circle for the chosen
+            // one of a radio pair, a box with a tick for a switch, a chevron
+            // for a row that opens something.
+            let on = match control.kind {
+                settings::ControlKind::Radio(on) | settings::ControlKind::Toggle(on) => Some(on),
+                settings::ControlKind::Choice | settings::ControlKind::Action => None,
+            };
+            let cx = r.right() - theme::PAD * 3;
+            let cy = r.y + r.h / 2;
+            match on {
+                Some(true) => {
+                    for dy in -4..=4 {
+                        let half = ((16 - dy * dy).max(0) as f32).sqrt() as i32;
+                        s.rect(cx - half, cy + dy, (half * 2).max(1), 1, p.accent);
+                    }
+                }
+                Some(false) => {
+                    // An empty ring, so "not chosen" is visible rather than blank.
+                    for dy in -4..=4 {
+                        let half = ((16 - dy * dy).max(0) as f32).sqrt() as i32;
+                        if half > 0 {
+                            s.rect(cx - half, cy + dy, 1, 1, p.text_muted);
+                            s.rect(cx + half, cy + dy, 1, 1, p.text_muted);
+                        }
+                    }
+                }
+                None => {
+                    s.text_on(cx - 3, cy - 7, 13, p.text_muted, p.surface_hover, ">");
+                }
+            }
         }
     }
 
@@ -547,6 +737,85 @@ mod tests {
         v.menu_toggle();
         assert!(v.menu_query.is_empty(), "closing the menu clears the search");
         assert_eq!(v.menu.rows.len(), startmenu::APPS.len());
+    }
+
+    #[test]
+    fn the_clock_follows_the_chosen_format() {
+        let mut v = ShellView::new(1024, 768, &[], theme::Theme::Light);
+        v.clock = (13, 5);
+        assert_eq!(v.clock_label(), "13:05");
+        assert!(v.apply(settings::Change::Toggle24Hour(false)));
+        assert_eq!(v.clock_label(), "1:05 pm");
+        // Midnight and noon both read as twelve on a clock face.
+        v.clock = (0, 9);
+        assert_eq!(v.clock_label(), "12:09 am");
+        v.clock = (12, 0);
+        assert_eq!(v.clock_label(), "12:00 pm");
+        // Asking for the format it already has changes nothing.
+        assert!(!v.apply(settings::Change::Toggle24Hour(false)));
+    }
+
+    #[test]
+    fn choosing_a_theme_repaints_in_it() {
+        let mut v = ShellView::new(1024, 768, &[], theme::Theme::Light);
+        let light = v.palette;
+        assert!(v.apply(settings::Change::SetTheme(theme::Theme::Dark)));
+        assert_eq!(v.theme, theme::Theme::Dark);
+        assert_ne!(v.palette.surface, light.surface);
+        let mut r = Recorder::default();
+        v.paint(&mut r);
+        assert!(r.rects.iter().any(|x| x.4 == theme::DARK.surface), "the taskbar is painted in the dark surface");
+        assert!(!v.apply(settings::Change::SetTheme(theme::Theme::Dark)), "the same theme twice is not a change");
+    }
+
+    #[test]
+    fn choosing_a_wallpaper_repaints_the_background() {
+        let mut v = ShellView::new(1024, 768, &[], theme::Theme::Light);
+        let first = frame_rects(&v);
+        assert!(v.apply(settings::Change::SetWallpaper(1)));
+        let second = frame_rects(&v);
+        // The wallpaper is the first band drawn; a different choice must show
+        // there, not just in a flag.
+        assert_ne!(first[0], second[0], "the first band is a different colour");
+        assert!(!v.apply(settings::Change::SetWallpaper(1)));
+    }
+
+    #[test]
+    fn the_settings_panel_switches_category_and_applies_a_row() {
+        let mut v = ShellView::new(1024, 768, &[], theme::Theme::Light);
+        v.open_settings();
+        assert!(v.settings_open && !v.menu_open);
+        let l = settings::layout(v.w, v.h);
+        // The Time category is the fourth row of the sidebar.
+        let (r, cat) = l.sidebar[3];
+        assert_eq!(*cat, settings::Category::Time);
+        assert!(v.settings_click(r.x + 2, r.y + 2));
+        assert_eq!(v.settings_cat, settings::Category::Time);
+        // The second row in Time is the 12-hour clock.
+        let row = l.rows[1];
+        assert!(v.settings_click(row.x + 2, row.y + 2));
+        assert!(!v.clock24, "clicking the 12-hour row selects it");
+        // A click outside the panel is not the panel's.
+        assert!(!v.settings_click(l.panel.x - 20, l.panel.y - 20));
+        // The close button closes it.
+        let c = l.close;
+        assert!(v.settings_click(c.x + 2, c.y + 2));
+        assert!(!v.settings_open);
+    }
+
+    #[test]
+    fn the_settings_panel_draws_its_categories_and_rows() {
+        let mut v = ShellView::new(1280, 768, &[], theme::Theme::Light);
+        v.open_settings();
+        let mut r = Recorder::default();
+        v.paint_menu_panel(&mut r);
+        let labels: Vec<&str> = r.texts.iter().map(|t| t.4.as_str()).collect();
+        assert!(labels.contains(&"Settings"));
+        assert!(labels.contains(&"Appearance"));
+        assert!(labels.contains(&"Light theme"));
+        assert!(labels.contains(&"Dark theme"));
+        // And it is the panel window's own paint, not the desktop's.
+        assert!(r.rects.len() > 5);
     }
 
     #[test]

@@ -331,7 +331,7 @@ fn main() {
                 view.paint_bar(&mut s);
             }
             if let Some(w) = menu_window.as_mut() {
-                let p = view.menu.panel;
+                let p = view.front_panel();
                 let mut s = OrbitalSurface {
                     window: w,
                     dx: -(p.x - 3),
@@ -365,7 +365,7 @@ fn main() {
             events.push((true, event));
         }
         if let Some(w) = menu_window.as_mut() {
-            let p = view.menu.panel;
+            let p = view.front_panel();
             for event in w.events() {
                 // The panel's window has its own origin; the handlers work in
                 // screen coordinates.
@@ -412,10 +412,14 @@ fn main() {
                             dirty = true;
                         }
                         _ => {
-                            if view.menu_open {
+                            if view.settings_open {
+                                view.settings_click(x, y);
+                                dirty = true;
+                            } else if view.menu_open {
                                 if let Some(action) = view.menu.hit(x, y) {
                                     match action {
                                         Action::Launch(path) => launch(path),
+                                        Action::Settings => view.open_settings(),
                                         Action::Power => {}
                                     }
                                 }
@@ -452,7 +456,10 @@ fn main() {
                             dirty = true;
                         }
                         K_ESC => {
-                            if view.menu_open {
+                            if view.settings_open {
+                                view.settings_open = false;
+                                dirty = true;
+                            } else if view.menu_open {
                                 view.menu_toggle();
                                 dirty = true;
                             }
@@ -470,13 +477,17 @@ fn main() {
                             dirty = true;
                         }
                         K_ENTER if view.menu_open => {
+                            let opened = matches!(view.menu_activate(), Some(Action::Settings));
                             if let Some(action) = view.menu_activate() {
                                 match action {
                                     Action::Launch(path) => launch(path),
+                                    Action::Settings => view.open_settings(),
                                     Action::Power => {}
                                 }
                             }
-                            view.menu_toggle();
+                            if !opened {
+                                view.menu_toggle();
+                            }
                             dirty = true;
                         }
                         _ => {
@@ -508,10 +519,13 @@ fn main() {
         // This runs after the events are handled, on the same pass that flipped
         // the menu: the loop blocks for the next event right after this, and a
         // click that opens the menu would otherwise never get painted.
-        if view.menu_open != menu_shown {
-            menu_shown = view.menu_open;
+        // One window serves the Start panel and Settings: whichever is open
+        // decides its geometry, and closing both drops it.
+        let panel_wanted = view.menu_open || view.settings_open;
+        if panel_wanted != menu_shown {
+            menu_shown = panel_wanted;
             if menu_shown {
-                let p = view.menu.panel;
+                let p = view.front_panel();
                 menu_window = Window::new_flags(
                     p.x - 3,
                     p.y - 3,

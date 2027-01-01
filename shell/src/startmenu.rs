@@ -8,6 +8,8 @@ use crate::theme;
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Action {
     Launch(&'static str),
+    /// Open the shell's own Settings panel, which is a panel, not a program.
+    Settings,
     Power,
 }
 
@@ -25,6 +27,7 @@ pub const APPS: &[Item] = &[
     Item { label: "Files", icon: 2, action: Action::Launch("/usr/bin/cosmic-files") },
     Item { label: "Editor", icon: 3, action: Action::Launch("/usr/bin/cosmic-edit") },
     Item { label: "Images", icon: 4, action: Action::Launch("/usr/bin/viewer") },
+    Item { label: "Settings", icon: 5, action: Action::Settings },
 ];
 
 pub const COLUMNS: usize = 3;
