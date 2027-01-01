@@ -244,7 +244,7 @@ impl ShellView {
                 glyph,
                 glyph,
             );
-            draw_icon_glyph(s, icon, 1, p.text, bg);
+            draw_icon_glyph(s, icon, taskbar::glyph_for(&b.title), p.text, bg);
             let text_x = icon.right() + 6;
             let text_w = b.rect.right() - 6 - text_x;
             if text_w > 20 {
@@ -340,7 +340,20 @@ impl ShellView {
         // Footer: the user on the left, power on the right.
         s.rect(m.footer.x, m.footer.y, m.footer.w, m.footer.h, p.surface);
         s.rect(m.footer.x, m.footer.y, m.footer.w, 1, p.border);
-        s.text_on(m.footer.x + theme::PAD * 2, m.footer.y + 10, 13, p.text, p.surface, "user");
+        // Account row: a filled circle with the first letter, then the name,
+        // the way the Windows 11 panel shows the signed-in user.
+        let av = 7 * theme::UNIT;
+        let ax = m.footer.x + theme::PAD * 2;
+        let ay = m.footer.y + (m.footer.h - av) / 2;
+        let r = av / 2;
+        for dy in -r..=r {
+            let half = ((r * r - dy * dy).max(0) as f32).sqrt() as i32;
+            s.rect(ax + r - half, ay + r + dy, (half * 2).max(1), 1, p.accent);
+        }
+        let initial = "user".chars().next().unwrap_or('u').to_uppercase().to_string();
+        let iw = s.text_width(11, &initial);
+        s.text_on(ax + r - iw / 2, ay + r - 5, 11, p.on_accent, p.accent, &initial);
+        s.text_on(ax + av + theme::PAD * 2, m.footer.y + 10, 13, p.text, p.surface, "user");
 
         let power_selected = self.menu_selected == Some(self.menu.items.len());
         let pbg = if power_selected { p.accent } else { p.surface_hover };

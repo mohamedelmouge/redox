@@ -29,6 +29,24 @@ pub const PINNED_COUNT: usize = 4;
 /// The clock needs room for a time and a date line.
 pub const CLOCK_W: i32 = 22 * theme::UNIT;
 
+/// The glyph a window's button shows, from its title. The window server's list
+/// carries no icon, so the title is the only clue; an unknown title gets the
+/// generic app tile.
+pub fn glyph_for(title: &str) -> u8 {
+    let t = title.to_lowercase();
+    if t.contains("cosmic term") || t.contains("cosmic-term") || t.contains("terminal") {
+        1
+    } else if t.contains("cosmic files") || t.contains("files") {
+        2
+    } else if t.contains("cosmic edit") || t.contains("editor") {
+        3
+    } else if t.contains("viewer") || t.contains("image") {
+        4
+    } else {
+        1
+    }
+}
+
 /// Parse what the window server answers on `/scheme/orbital/list`: one window
 /// per line, in focus order, `<id> <x> <y> <w> <h> <hidden> <title>`. The
 /// first line is the focused window. A window with no title, or the shell's own
@@ -183,6 +201,15 @@ mod tests {
         let text = "7 0 0 640 480 0 cosmic-term\n3 10 10 300 200 1 editor\n9 0 0 1024 768 0 \n5 0 0 1024 768 0 shell\n";
         let got = parse_window_list(text);
         assert_eq!(got, vec![(7, true, false, "cosmic-term".to_string()), (3, false, true, "editor".to_string())]);
+    }
+
+    #[test]
+    fn the_button_glyph_follows_the_title() {
+        assert_eq!(glyph_for("user:/home/user - COSMIC Term"), 1);
+        assert_eq!(glyph_for("/usr/share/ui/background.jpg - 26.7% - Viewer"), 4);
+        assert_eq!(glyph_for("COSMIC Files"), 2);
+        assert_eq!(glyph_for("COSMIC Editor"), 3);
+        assert_eq!(glyph_for("something else"), 1);
     }
 
     #[test]
