@@ -41,10 +41,16 @@ pub enum Change {
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum ControlKind {
-    /// A row with a label and a value, clicking cycles it.
+    /// A row with a label and a value, clicking cycles through the options the
+    /// change can actually carry out. Only used where there are at least two.
     Choice,
-    /// A row with a label and an on/off switch.
+    /// A row with a label and an on/off switch, for something that is genuinely
+    /// on or off rather than one of several.
     Toggle(bool),
+    /// One of a set of rows where exactly one is on, drawn as a radio button:
+    /// the theme and the clock format. Two independent switches would let both
+    /// themes be "on" at once, which the shell cannot be.
+    Radio(bool),
     /// A row that opens a dialog or performs an action.
     Action,
 }
@@ -58,14 +64,19 @@ pub struct Control {
 
 /// The rows each category shows. Only wired changes are listed.
 pub fn controls(cat: Category) -> &'static [Control] {
+    // The two themes are one choice, not two switches. The wallpaper row is
+    // gone with the rest of the single-option rows: there is one wallpaper in
+    // the shell, so a row offering to change it could only ever do nothing.
     const APPEARANCE: &[Control] = &[
-        Control { label: "Light theme", kind: ControlKind::Toggle(true), change: Change::SetTheme(theme::Theme::Light) },
-        Control { label: "Dark theme", kind: ControlKind::Toggle(false), change: Change::SetTheme(theme::Theme::Dark) },
-        Control { label: "Wallpaper", kind: ControlKind::Choice, change: Change::SetWallpaper(0) },
+        Control { label: "Light theme", kind: ControlKind::Radio(true), change: Change::SetTheme(theme::Theme::Light) },
+        Control { label: "Dark theme", kind: ControlKind::Radio(false), change: Change::SetTheme(theme::Theme::Dark) },
     ];
+    // Both clock formats are reachable: the 12-hour row is the other half of
+    // the same choice. The timezone row is gone until the shell can offer more
+    // than one zone; a row naming only UTC could not do anything.
     const TIME: &[Control] = &[
-        Control { label: "24-hour clock", kind: ControlKind::Toggle(true), change: Change::Toggle24Hour(true) },
-        Control { label: "Timezone", kind: ControlKind::Choice, change: Change::SetTimezone("UTC") },
+        Control { label: "24-hour clock", kind: ControlKind::Radio(true), change: Change::Toggle24Hour(true) },
+        Control { label: "12-hour clock", kind: ControlKind::Radio(false), change: Change::Toggle24Hour(false) },
     ];
     const USERS: &[Control] = &[
         Control { label: "Change password", kind: ControlKind::Action, change: Change::ChangePassword },
@@ -134,6 +145,42 @@ mod tests {
                     Change::ChangePassword => {}
                 }
                 assert!(!c.label.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn both_themes_are_reachable_and_only_one_can_be_on() {
+        let rows = controls(Category::Appearance);
+        assert_eq!(rows.len(), 2, "two themes, one choice");
+        let radios: Vec<&Control> = rows.iter().filter(|c| matches!(c.kind, ControlKind::Radio(_))).collect();
+        assert_eq!(radios.len(), 2, "the themes are a radio pair, not two switches");
+        assert!(radios.iter().any(|c| c.change == Change::SetTheme(theme::Theme::Light)));
+        assert!(radios.iter().any(|c| c.change == Change::SetTheme(theme::Theme::Dark)));
+        // Exactly one row starts selected: the radio pair has one answer.
+        assert_eq!(radios.iter().filter(|c| matches!(c.kind, ControlKind::Radio(true))).count(), 1);
+        assert!(rows.iter().all(|c| !matches!(c.kind, ControlKind::Toggle(_))));
+    }
+
+    #[test]
+    fn both_clock_formats_are_reachable() {
+        let rows = controls(Category::Time);
+        assert_eq!(rows.len(), 2);
+        assert!(rows.iter().any(|c| c.change == Change::Toggle24Hour(true)));
+        assert!(rows.iter().any(|c| c.change == Change::Toggle24Hour(false)),
+            "12-hour has to be selectable, or the row is a lie");
+        assert_eq!(rows.iter().filter(|c| matches!(c.kind, ControlKind::Radio(true))).count(), 1);
+    }
+
+    #[test]
+    fn no_row_offers_a_choice_it_cannot_make() {
+        // A Choice row cycles through the options its change can carry out, so
+        // a row with a single option behind it is a dead control. Nothing here
+        // may be a Choice until there are two things to choose between.
+        for (_, cat) in CATEGORIES {
+            for c in controls(*cat) {
+                assert!(!matches!(c.kind, ControlKind::Choice),
+                    "{} is a choice with nothing to choose", c.label);
             }
         }
     }

@@ -175,20 +175,10 @@ fn wall_date() -> (u8, u8) {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let offset = tz_offset();
-    let days = (secs / 86400) as i64 + (offset * 3600 + secs as i64 % 86400).div_euclid(86400);
-    // Civil date from days since 1970-01-01 (Howard Hinnant's algorithm).
-    let z = days + 719468;
-    let era = z.div_euclid(146097);
-    let doe = z - era * 146097;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    let y = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let _ = y;
-    (d as u8, m as u8)
+    // The date arithmetic lives in clock.rs, where it is tested. Keeping a
+    // second copy here is how the two drift apart: the copy that was here had
+    // the same cast-before-remainder fault the tested one just lost.
+    redox_desktop_shell::clock::date_from(secs, tz_offset())
 }
 
 /// Hours and minutes for the taskbar. Redox keeps UTC, so an offset in /etc/tz
@@ -199,11 +189,9 @@ fn wall_clock() -> (u8, u8) {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let offset = tz_offset();
-    let minutes = (secs / 60) as i64 + offset * 60;
-    let day = 24 * 60;
-    let local = minutes.rem_euclid(day) as u64;
-    ((local / 60) as u8, (local % 60) as u8)
+    // Same arithmetic, and the same reason to keep one copy of it: clock.rs is
+    // where the offset is clamped and the widening happens before the maths.
+    redox_desktop_shell::clock::clock_from(secs, tz_offset())
 }
 
 /// The letter or digit a scancode types, when it is one. The window server does
