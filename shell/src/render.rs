@@ -59,8 +59,32 @@ fn draw_start_mark(s: &mut dyn Surface, r: crate::panel::Rect, ink: u32) {
     }
 }
 
+/// Shorten a window title until it fits `width` pixels, ending in an ellipsis.
+/// `measure` is the surface's own text width, so the bitmap fallback and a real
+/// face both fit their own glyphs.
+fn fit_title(title: &str, width: i32, measure: impl Fn(&str) -> i32) -> String {
+    if width <= 0 {
+        return String::new();
+    }
+    if measure(title) <= width {
+        return title.to_string();
+    }
+    let mut out: String = String::new();
+    for ch in title.chars() {
+        let mut next = out.clone();
+        next.push(ch);
+        next.push('\u{2026}');
+        if measure(&next) > width {
+            break;
+        }
+        out.push(ch);
+    }
+    out.push('\u{2026}');
+    out
+}
+
 impl ShellView {
-    pub fn new(w: i32, h: i32, windows: &[(u64, bool, bool)], theme: theme::Theme) -> Self {
+    pub fn new(w: i32, h: i32, windows: &[(u64, bool, bool, String)], theme: theme::Theme) -> Self {
         let taskbar = taskbar::layout(w, h, windows);
         let menu = startmenu::layout(w, h, taskbar.start);
         ShellView {
@@ -81,15 +105,18 @@ impl ShellView {
     /// Take a fresh window list. Returns true when the taskbar's buttons
     /// changed, so the caller repaints only then. The list comes from the
     /// window server and is the only thing that says what is on the screen.
-    pub fn set_windows(&mut self, windows: &[(u64, bool, bool)]) -> bool {
+    pub fn set_windows(&mut self, windows: &[(u64, bool, bool, String)]) -> bool {
         let same = self.taskbar.windows.len() == windows.len()
             && self
                 .taskbar
                 .windows
                 .iter()
                 .zip(windows.iter())
-                .all(|(b, (id, focused, minimised))| {
-                    b.id == *id && b.focused == *focused && b.minimised == *minimised
+                .all(|(b, (id, focused, minimised, title))| {
+                    b.id == *id
+                        && b.focused == *focused
+                        && b.minimised == *minimised
+                        && b.title == *title
                 });
         if same {
             return false;
@@ -194,6 +221,14 @@ impl ShellView {
                 p.surface_hover
             };
             s.rect(b.rect.x, b.rect.y, b.rect.w, b.rect.h, bg);
+            // The window's name, the way the bar shows it. Trimmed to the
+            // button with an ellipsis rather than run under the next button.
+            if b.rect.w > 30 {
+                let size = (b.rect.h / 3).max(9);
+                let label = fit_title(&b.title, b.rect.w - 16, |t| s.text_width(size, t));
+                let ty = b.rect.y + (b.rect.h - size) / 2 - 1;
+                s.text_on(b.rect.x + 8, ty, size, p.text, bg, &label);
+            }
             // A short accent bar under a focused window, the way the bar marks
             // the running app.
             if b.focused {
@@ -291,6 +326,30 @@ impl ShellView {
     }
 }
 
+/// Shorten a window title until it fits `width` pixels, ending in an ellipsis.
+/// `measure` is the surface's own text width, so the bitmap fallback and a real
+/// face both fit their own glyphs.
+fn fit_title(title: &str, width: i32, measure: impl Fn(&str) -> i32) -> String {
+    if width <= 0 {
+        return String::new();
+    }
+    if measure(title) <= width {
+        return title.to_string();
+    }
+    let mut out: String = String::new();
+    for ch in title.chars() {
+        let mut next = out.clone();
+        next.push(ch);
+        next.push('\u{2026}');
+        if measure(&next) > width {
+            break;
+        }
+        out.push(ch);
+    }
+    out.push('\u{2026}');
+    out
+}
+
 impl ShellView {
     /// Move the keyboard selection through the menu, wrapping at both ends.
     pub fn menu_move(&mut self, delta: i32) {
@@ -351,7 +410,7 @@ mod tests {
     use crate::surface::Recorder;
 
     fn view() -> ShellView {
-        ShellView::new(1024, 768, &[(1, true, false), (2, false, true)], theme::Theme::Light)
+        ShellView::new(1024, 768, &[(1, true, false, "term".to_string()), (2, false, true, "editor".to_string())], theme::Theme::Light)
     }
 
     #[test]
@@ -470,12 +529,14 @@ mod tests {
 
     #[test]
     fn a_new_window_list_repaints_and_an_unchanged_one_does_not() {
-        let mut v = ShellView::new(1024, 768, &[(1, true, false)], theme::Theme::Light);
-        assert!(!v.set_windows(&[(1, true, false)]));
-        assert!(v.set_windows(&[(1, true, false), (2, false, false)]));
+        let t = |s: &str| s.to_string();
+        let mut v = ShellView::new(1024, 768, &[(1, true, false, t("term"))], theme::Theme::Light);
+        assert!(!v.set_windows(&[(1, true, false, t("term"))]));
+        assert!(v.set_windows(&[(1, true, false, t("term")), (2, false, false, t("editor"))]));
         assert_eq!(v.taskbar.windows.len(), 2);
-        assert!(v.set_windows(&[(1, false, false), (2, true, false)]), "focus moved");
-        assert!(v.set_windows(&[(1, false, false), (2, true, true)]), "minimised");
-        assert!(!v.set_windows(&[(1, false, false), (2, true, true)]));
+        assert!(v.set_windows(&[(1, false, false, t("term")), (2, true, false, t("editor"))]), "focus moved");
+        assert!(v.set_windows(&[(1, false, false, t("term")), (2, true, true, t("editor"))]), "minimised");
+        assert!(v.set_windows(&[(1, false, false, t("term")), (2, true, false, t("renamed"))]), "title changed");
+        assert!(!v.set_windows(&[(1, false, false, t("term")), (2, true, false, t("renamed"))]));
     }
 }

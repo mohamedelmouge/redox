@@ -21,11 +21,10 @@ pub struct Item {
 /// What the shipped image can actually launch. A menu entry exists only if the
 /// program is in the image, so nothing here opens a missing file.
 pub const APPS: &[Item] = &[
-    Item { label: "Terminal", icon: 1, action: Action::Launch("/usr/bin/ion") },
-    Item { label: "Files", icon: 2, action: Action::Launch("/usr/bin/orbital-files") },
+    Item { label: "Terminal", icon: 1, action: Action::Launch("/usr/bin/cosmic-term") },
+    Item { label: "Files", icon: 2, action: Action::Launch("/usr/bin/cosmic-files") },
     Item { label: "Editor", icon: 3, action: Action::Launch("/usr/bin/cosmic-edit") },
-    Item { label: "Images", icon: 4, action: Action::Launch("/usr/bin/orbital-image") },
-    Item { label: "Settings", icon: 5, action: Action::Launch("/usr/bin/settings") },
+    Item { label: "Images", icon: 4, action: Action::Launch("/usr/bin/viewer") },
 ];
 
 pub const COLUMNS: usize = 3;

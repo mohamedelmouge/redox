@@ -11,6 +11,8 @@ pub struct WindowButton {
     pub rect: Rect,
     pub focused: bool,
     pub minimised: bool,
+    /// The window's title, as the server reported it.
+    pub title: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,8 +33,8 @@ pub const CLOCK_W: i32 = 22 * theme::UNIT;
 /// per line, in focus order, `<id> <x> <y> <w> <h> <hidden> <title>`. The
 /// first line is the focused window. A window with no title, or the shell's own
 /// window, gets no taskbar button.
-pub fn parse_window_list(text: &str) -> Vec<(u64, bool, bool)> {
-    let mut out: Vec<(u64, bool, bool)> = Vec::new();
+pub fn parse_window_list(text: &str) -> Vec<(u64, bool, bool, String)> {
+    let mut out: Vec<(u64, bool, bool, String)> = Vec::new();
     for line in text.lines() {
         let mut parts = line.splitn(7, ' ');
         let Some(id) = parts.next().and_then(|s| s.parse::<u64>().ok()) else { continue };
@@ -48,12 +50,12 @@ pub fn parse_window_list(text: &str) -> Vec<(u64, bool, bool)> {
             continue;
         }
         let focused = out.is_empty();
-        out.push((id, focused, hidden));
+        out.push((id, focused, hidden, title.to_string()));
     }
     out
 }
 
-pub fn layout(w: i32, h: i32, windows: &[(u64, bool, bool)]) -> TaskbarLayout {
+pub fn layout(w: i32, h: i32, windows: &[(u64, bool, bool, String)]) -> TaskbarLayout {
     let bar = Rect::new(0, h - PANEL_HEIGHT, w, PANEL_HEIGHT);
     let control_h = theme::CONTROL_H;
     let y = bar.y + (bar.h - control_h) / 2;
@@ -99,13 +101,14 @@ pub fn layout(w: i32, h: i32, windows: &[(u64, bool, bool)]) -> TaskbarLayout {
     }
 
     let mut buttons = Vec::new();
-    for (id, focused, minimised) in windows {
+    for (id, focused, minimised, title) in windows {
         if win_w <= 0 || x + win_w > tray.x - theme::PAD { break; }
         buttons.push(WindowButton {
             id: *id,
             rect: Rect::new(x, y, win_w, control_h),
             focused: *focused,
             minimised: *minimised,
+            title: title.clone(),
         });
         x += win_w + gap;
     }
@@ -156,7 +159,7 @@ mod tests {
     #[test]
     fn one_button_per_window_and_none_without_windows() {
         assert!(layout(1024, 768, &[]).windows.is_empty());
-        let w: Vec<(u64, bool, bool)> = (1..=3).map(|i| (i, i == 2, false)).collect();
+        let w: Vec<(u64, bool, bool, String)> = (1..=3).map(|i| (i, i == 2, false, format!("w{i}"))).collect();
         let l = layout(1024, 768, &w);
         assert_eq!(l.windows.len(), 3);
         assert!(l.windows[1].focused);
@@ -164,7 +167,7 @@ mod tests {
 
     #[test]
     fn buttons_never_overlap_and_stay_left_of_the_tray() {
-        let w: Vec<(u64, bool, bool)> = (0..12).map(|i| (i, false, false)).collect();
+        let w: Vec<(u64, bool, bool, String)> = (0..12).map(|i| (i, false, false, format!("w{i}"))).collect();
         let l = layout(1024, 768, &w);
         for pair in l.windows.windows(2) {
             assert!(pair[0].rect.right() <= pair[1].rect.x);
@@ -177,19 +180,19 @@ mod tests {
     fn the_list_marks_the_focused_window_and_skips_untitled_ones() {
         let text = "7 0 0 640 480 0 cosmic-term\n3 10 10 300 200 1 editor\n9 0 0 1024 768 0 \n5 0 0 1024 768 0 shell\n";
         let got = parse_window_list(text);
-        assert_eq!(got, vec![(7, true, false), (3, false, true)]);
+        assert_eq!(got, vec![(7, true, false, "cosmic-term".to_string()), (3, false, true, "editor".to_string())]);
     }
 
     #[test]
     fn a_broken_line_is_skipped_rather_than_hiding_the_rest() {
         let text = "not-a-window\n7 0 0 640 480 0 term\n";
-        assert_eq!(parse_window_list(text), vec![(7, true, false)]);
+        assert_eq!(parse_window_list(text), vec![(7, true, false, "term".to_string())]);
         assert!(parse_window_list("").is_empty());
     }
 
     #[test]
     fn many_windows_drop_buttons_rather_than_squeeze_them() {
-        let w: Vec<(u64, bool, bool)> = (0..60).map(|i| (i, false, false)).collect();
+        let w: Vec<(u64, bool, bool, String)> = (0..60).map(|i| (i, false, false, format!("w{i}"))).collect();
         let l = layout(1024, 768, &w);
         assert!(l.windows.len() < 60);
         for b in &l.windows {
@@ -199,7 +202,7 @@ mod tests {
 
     #[test]
     fn hit_testing_finds_each_part() {
-        let w = vec![(7u64, true, false)];
+        let w = vec![(7u64, true, false, "term".to_string())];
         let l = layout(1024, 768, &w);
         assert_eq!(l.hit(l.start.x + 1, l.start.y + 1), TaskbarHit::Start);
         assert_eq!(l.hit(l.windows[0].rect.x + 1, l.windows[0].rect.y + 1), TaskbarHit::Window(7));

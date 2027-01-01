@@ -12,11 +12,10 @@ pub struct DesktopIcon {
 }
 
 pub const ICONS: &[DesktopIcon] = &[
-    DesktopIcon { label: "Terminal", path: "/usr/bin/ion", icon: 1 },
-    DesktopIcon { label: "Files", path: "/usr/bin/orbital-files", icon: 2 },
+    DesktopIcon { label: "Terminal", path: "/usr/bin/cosmic-term", icon: 1 },
+    DesktopIcon { label: "Files", path: "/usr/bin/cosmic-files", icon: 2 },
     DesktopIcon { label: "Editor", path: "/usr/bin/cosmic-edit", icon: 3 },
-    DesktopIcon { label: "Images", path: "/usr/bin/orbital-image", icon: 4 },
-    DesktopIcon { label: "Settings", path: "/usr/bin/settings", icon: 5 },
+    DesktopIcon { label: "Images", path: "/usr/bin/viewer", icon: 4 },
 ];
 
 /// One column down the left edge, wrapping into a second column only when the
