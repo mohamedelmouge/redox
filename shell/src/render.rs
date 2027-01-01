@@ -561,7 +561,8 @@ mod tests {
         assert_eq!(v.menu_selected, None);
         assert_eq!(v.menu_activate(), None, "Enter on an empty result must do nothing");
         // Backspacing out of the empty state picks the first cell up again.
-        v.menu_backspace();
+        for _ in 0..3 { v.menu_backspace(); }
+        assert!(v.menu_query.is_empty());
         assert!(!v.menu.items.is_empty());
         assert_eq!(v.menu_selected, Some(0));
         assert_eq!(v.menu_activate(), Some(startmenu::APPS[v.menu.items[0]].action));
