@@ -390,9 +390,6 @@ fn main() {
                     pointer = (mouse.x, mouse.y + if from_bar { bar_top } else { 0 });
                 }
                 EventOption::Button(button) => {
-                    // TEMPORARY diagnostic: does a right press reach the shell
-                    // at all on this machine? Removed in the next commit.
-                    eprintln!("shell-diag: button left={} right={} at {:?}", button.left, button.right, pointer);
                     // A click is a press: orbclient reports position and
                     // button state as separate events.
                     let was_down = left_down;
