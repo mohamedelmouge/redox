@@ -107,7 +107,17 @@ impl<'a> Surface for OrbitalSurface<'a> {
 /// the server or this shell owns, so it gets no taskbar button.
 fn window_list() -> Vec<(u64, bool, bool)> {
     match std::fs::read_to_string("/scheme/orbital/list") {
-        Ok(text) => redox_desktop_shell::taskbar::parse_window_list(&text),
+        Ok(text) => {
+            // Every 40th poll (about 10 s) record what the server said, so a
+            // frozen or empty list is visible from the console.
+            use std::sync::atomic::{AtomicU32, Ordering};
+            static POLLS: AtomicU32 = AtomicU32::new(0);
+            let n = POLLS.fetch_add(1, Ordering::Relaxed);
+            if n % 40 == 0 {
+                log_line(&format!("poll {n}: {text:?}"));
+            }
+            redox_desktop_shell::taskbar::parse_window_list(&text)
+        }
         Err(err) => {
             // The session's own stderr does not reach the console, so a failed
             // read is recorded once where it can be read back from the console.
