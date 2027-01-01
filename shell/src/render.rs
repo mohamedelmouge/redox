@@ -2,6 +2,7 @@
 //! Takes a `Surface`, so tests drive it with a recorder and the real binary
 //! drives it with an Orbital window.
 
+use crate::context;
 use crate::desktop::{self, DesktopState};
 use crate::settings;
 use crate::startmenu::{self, MenuLayout};
@@ -34,6 +35,11 @@ pub struct ShellView {
     pub settings_open: bool,
     /// The Settings category showing in the sidebar.
     pub settings_cat: settings::Category,
+    /// The desktop's right-click menu, when it is open.
+    pub context: Option<context::ContextLayout>,
+    /// Which desktop icon each cell shows. "Arrange icons" reorders this, so
+    /// the icons move without the icon table itself changing.
+    pub desktop_order: Vec<usize>,
 }
 
 /// One desktop icon: the 16x16 mask from `icons_data`, scaled to the tile and
@@ -115,6 +121,8 @@ impl ShellView {
             wallpaper: 0,
             settings_open: false,
             settings_cat: settings::Category::Appearance,
+            context: None,
+            desktop_order: (0..desktop::ICONS.len()).collect(),
         }
     }
 
@@ -192,6 +200,11 @@ impl ShellView {
         }
     }
 
+    /// Whether a point is inside the panel window, whichever panel it shows.
+    pub fn front_panel_contains(&self, x: i32, y: i32) -> bool {
+        (self.menu_open || self.settings_open) && self.front_panel().contains(x, y)
+    }
+
     /// The rectangle the panel window occupies: the Settings panel when it is
     /// open, otherwise the Start panel.
     pub fn front_panel(&self) -> crate::panel::Rect {
@@ -200,6 +213,51 @@ impl ShellView {
         } else {
             self.menu.panel
         }
+    }
+
+    /// The desktop icon a screen point falls on, by icon index rather than
+    /// cell index, because the icons can be arranged.
+    pub fn icon_at(&self, x: i32, y: i32) -> Option<usize> {
+        let area = crate::panel::Rect::new(0, 0, self.w, self.h - theme::TASKBAR_H);
+        (0..self.desktop_order.len())
+            .find(|i| desktop::cell(*i, area).contains(x, y))
+            .map(|cell| self.desktop_order[cell])
+    }
+
+    pub fn open_context(&mut self, x: i32, y: i32) {
+        self.context = Some(context::layout(x, y, self.w, self.h));
+        self.menu_open = false;
+        self.settings_open = false;
+    }
+
+    pub fn close_context(&mut self) {
+        self.context = None;
+    }
+
+    /// A click with the menu open: an entry runs, anywhere else just closes it.
+    /// Returns the action when the click landed on one.
+    pub fn context_click(&mut self, x: i32, y: i32) -> Option<context::ContextAction> {
+        let l = self.context.take()?;
+        l.hit(x, y)
+    }
+
+    /// Sort the desktop icons by their label, keeping the shell's own order for
+    /// two labels that match.
+    pub fn arrange_icons(&mut self) {
+        let mut order = self.desktop_order.clone();
+        order.sort_by(|a, b| {
+            desktop::ICONS[*a]
+                .label
+                .to_lowercase()
+                .cmp(&desktop::ICONS[*b].label.to_lowercase())
+        });
+        self.desktop_order = order;
+    }
+
+    /// The next wallpaper, cycling through the ones the paint code carries.
+    pub fn next_wallpaper(&mut self) {
+        let next = (self.wallpaper + 1) % 3;
+        self.apply(settings::Change::SetWallpaper(next));
     }
 
     pub fn open_settings(&mut self) {
@@ -299,8 +357,9 @@ impl ShellView {
         // Desktop icons: a glyph and a label, no tile behind them, the way the
         // current Windows desktop shows them.
         let area = crate::panel::Rect::new(0, 0, self.w, self.h - theme::TASKBAR_H);
-        for (i, _icon) in desktop::ICONS.iter().enumerate() {
-            let cell = desktop::cell(i, area);
+        for cell_index in 0..self.desktop_order.len() {
+            let i = self.desktop_order[cell_index];
+            let cell = desktop::cell(cell_index, area);
             let sel = self.desktop.selected == Some(i);
             if sel {
                 s.rect(cell.x + 2, cell.y + 2, cell.w - 4, cell.h - 4, p.accent);
@@ -322,6 +381,19 @@ impl ShellView {
 
         if self.menu_open {
             self.paint_menu(s);
+        }
+        if let Some(l) = &self.context {
+            self.paint_context(s, l);
+        }
+    }
+
+    fn paint_context(&self, s: &mut dyn Surface, l: &context::ContextLayout) {
+        let p = self.palette;
+        s.rect(l.panel.x, l.panel.y, l.panel.w, l.panel.h, p.surface);
+        s.rect(l.panel.x, l.panel.y, l.panel.w, 1, p.border);
+        for (i, r) in l.rows.iter().enumerate() {
+            let Some(item) = context::ITEMS.get(i) else { break };
+            s.text_on(r.x + theme::PAD * 2, r.y + (r.h - 13) / 2, 13, p.text, p.surface, item.label);
         }
     }
 
@@ -781,6 +853,54 @@ mod tests {
         assert_ne!(first[1], second[1], "the first band is a different colour");
         assert_eq!(first[0], second[0], "the fill under the bands is unchanged");
         assert!(!v.apply(settings::Change::SetWallpaper(1)));
+    }
+
+    #[test]
+    fn the_desktop_menu_opens_where_it_was_asked_and_runs_its_entries() {
+        let mut v = ShellView::new(1024, 768, &[], theme::Theme::Light);
+        v.open_context(300, 300);
+        let l = v.context.clone().expect("the menu is open");
+        assert_eq!(l.panel.x, 300);
+        let mut r = Recorder::default();
+        v.paint(&mut r);
+        let labels: Vec<&str> = r.texts.iter().map(|t| t.4.as_str()).collect();
+        for item in context::ITEMS {
+            assert!(labels.contains(&item.label), "{} is not drawn", item.label);
+        }
+        // Clicking a row returns its action and closes the menu.
+        let row = l.rows[2];
+        assert_eq!(v.context_click(row.x + 2, row.y + 2), Some(context::ContextAction::ChangeWallpaper));
+        assert!(v.context.is_none());
+        // A click anywhere else just closes it.
+        v.open_context(300, 300);
+        assert_eq!(v.context_click(10, 10), None);
+        assert!(v.context.is_none());
+    }
+
+    #[test]
+    fn arrange_icons_sorts_by_label_and_the_clicks_follow() {
+        let mut v = ShellView::new(1024, 768, &[], theme::Theme::Light);
+        let first_cell_icon = v.icon_at(10, 10).expect("a cell at the top left");
+        assert_eq!(desktop::ICONS[first_cell_icon].label, "Terminal");
+        v.arrange_icons();
+        let now = v.icon_at(10, 10).expect("a cell at the top left");
+        assert_eq!(desktop::ICONS[now].label, "Editor", "alphabetical, so Editor is first");
+        // Every icon is still on the desktop exactly once.
+        let mut seen: Vec<usize> = v.desktop_order.clone();
+        seen.sort();
+        assert_eq!(seen, (0..desktop::ICONS.len()).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn change_wallpaper_moves_to_the_next_one_and_wraps() {
+        let mut v = ShellView::new(1024, 768, &[], theme::Theme::Light);
+        assert_eq!(v.wallpaper, 0);
+        v.next_wallpaper();
+        assert_eq!(v.wallpaper, 1);
+        v.next_wallpaper();
+        assert_eq!(v.wallpaper, 2);
+        v.next_wallpaper();
+        assert_eq!(v.wallpaper, 0, "three wallpapers, then back to the first");
     }
 
     #[test]

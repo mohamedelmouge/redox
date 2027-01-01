@@ -88,6 +88,9 @@ pub const ICON_SIZE: i32 = 12 * UNIT;
 pub const MENU_W: i32 = 140 * UNIT;
 pub const MENU_H: i32 = 130 * UNIT;
 pub const MENU_ROW_H: i32 = 8 * UNIT;
+/// The desktop's right-click menu: wide enough for "Change wallpaper" with
+/// room around it, and one row per entry.
+pub const CONTEXT_W: i32 = 50 * UNIT;
 
 #[cfg(test)]
 mod tests {
@@ -101,7 +104,7 @@ mod tests {
 
     #[test]
     fn spacing_is_a_multiple_of_the_unit() {
-        for v in [PAD, TASKBAR_H, CONTROL_H, CONTROL_W, TITLE_H, BUTTON_W, ICON_CELL_W, ICON_CELL_H, MENU_W, MENU_H, MENU_ROW_H] {
+        for v in [PAD, TASKBAR_H, CONTROL_H, CONTROL_W, TITLE_H, BUTTON_W, ICON_CELL_W, ICON_CELL_H, MENU_W, MENU_H, MENU_ROW_H, CONTEXT_W] {
             assert_eq!(v % UNIT, 0, "{v} is not a multiple of {UNIT}");
         }
     }

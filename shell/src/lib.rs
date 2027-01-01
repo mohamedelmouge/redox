@@ -5,6 +5,7 @@
 //! modules into one file for delivery.
 
 pub mod clock;
+pub mod context;
 pub mod desktop;
 pub mod face;
 pub mod font5x7;

@@ -6,6 +6,7 @@
 
 use redox_desktop_shell::panel::Rect;
 use redox_desktop_shell::render::ShellView;
+use redox_desktop_shell::context;
 use redox_desktop_shell::startmenu::{self, Action};
 use redox_desktop_shell::surface::{Color as ShellColor, Surface};
 use redox_desktop_shell::taskbar::TaskbarHit;
@@ -295,6 +296,7 @@ fn main() {
     // passed between them, not by a constant.
     let started = std::time::Instant::now();
     let mut left_down = false;
+    let mut right_down = false;
     let mut shown_clock = (0u8, 0u8);
 
     let mut menu_shown = false;
@@ -388,14 +390,42 @@ fn main() {
                     pointer = (mouse.x, mouse.y + if from_bar { bar_top } else { 0 });
                 }
                 EventOption::Button(button) => {
-                    // A click is a left press: orbclient reports position and
+                    // A click is a press: orbclient reports position and
                     // button state as separate events.
                     let was_down = left_down;
+                    let right_was_down = right_down;
                     left_down = button.left;
+                    right_down = button.right;
+                    // A right press on the desktop opens the desktop menu. The
+                    // taskbar and the panels are not the desktop: a right click
+                    // there does nothing yet.
+                    if right_down && !right_was_down {
+                        let (x, y) = pointer;
+                        let on_desktop = !view.taskbar.bar.contains(x, y)
+                            && !view.front_panel_contains(x, y);
+                        if on_desktop && !view.menu_open && !view.settings_open {
+                            view.open_context(x, y);
+                            dirty = true;
+                        }
+                        continue;
+                    }
                     if !left_down || was_down {
                         continue;
                     }
                     let (x, y) = pointer;
+                    // With the desktop menu open, a click either runs an entry
+                    // or dismisses the menu; it never falls through to the
+                    // desktop underneath.
+                    if view.context.is_some() {
+                        match view.context_click(x, y) {
+                            Some(context::ContextAction::NewWindow) => launch("/usr/bin/cosmic-term"),
+                            Some(context::ContextAction::ArrangeIcons) => view.arrange_icons(),
+                            Some(context::ContextAction::ChangeWallpaper) => view.next_wallpaper(),
+                            None => {}
+                        }
+                        dirty = true;
+                        continue;
+                    }
                     match view.taskbar.hit(x, y) {
                         TaskbarHit::Start => {
                             view.menu_toggle();
@@ -430,12 +460,7 @@ fn main() {
                                 view.menu_open = false;
                                 dirty = true;
                             } else if !view.taskbar.bar.contains(x, y) {
-                                let area = Rect::new(0, 0, view.w, view.h - theme::TASKBAR_H);
-                                let hit = desktop::ICONS
-                                    .iter()
-                                    .enumerate()
-                                    .find(|(i, _)| desktop::cell(*i, area).contains(x, y))
-                                    .map(|(i, _)| i);
+                                let hit = view.icon_at(x, y);
                                 if let Some(i) = view.desktop.click(hit, started.elapsed().as_millis() as u64) {
                                     launch(desktop::ICONS[i].path);
                                 }
