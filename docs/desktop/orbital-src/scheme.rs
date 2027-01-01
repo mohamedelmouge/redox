@@ -822,7 +822,7 @@ impl OrbitalScheme {
                 // into the desktop window raises it over the applications and
                 // the screen shows nothing but wallpaper while the taskbar
                 // still lists every window.
-                if !window.title.is_empty() && !is_shell_window(&window.title) {
+                if !window.title.is_empty() && !Self::is_shell_window(&window.title) {
                     selectable_windows.push(id);
                 }
             }
