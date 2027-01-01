@@ -1,4 +1,4 @@
-Minimise button for the 2026 orbital (mirror commit a6132b1c2a).
+Minimise button and Windows-width caption buttons for the 2026 orbital (mirror commit a6132b1c2a).
 Apply from the orbital source root with: patch -p1 < orbital-minimise.patch
 diff --git a/src/scheme.rs b/src/scheme.rs
 index 6210516..365da48 100644
@@ -32,10 +32,10 @@ index 6210516..365da48 100644
                          if let Some(window) = self.windows.get_mut(&id) {
                              window.event(QuitEvent.to_event());
 diff --git a/src/window.rs b/src/window.rs
-index f6d7a7a..980f983 100644
+index f6d7a7a..6dd00d8 100644
 --- a/src/window.rs
 +++ b/src/window.rs
-@@ -182,6 +182,12 @@ impl Window {
+@@ -182,14 +182,20 @@ impl Window {
          !self.borderless && self.btn_contains(x, y, 1)
      }
  
@@ -48,13 +48,41 @@ index f6d7a7a..980f983 100644
      fn btn_contains(&self, x: i32, y: i32, nth: u32) -> bool {
          x >= self.x.saturating_add_unsigned(max(
              6 * self.scale,
-@@ -259,6 +265,24 @@ impl Window {
+-            self.width().saturating_sub(18 * nth * self.scale),
++            self.width().saturating_sub(46 * nth * self.scale),
+         )) && y >= self.y.saturating_sub_unsigned(TITLE_HEIGHT * self.scale)
+             && x < self
+                 .x
+-                .saturating_add_unsigned(self.width().saturating_sub(18 * (nth - 1) * self.scale))
++                .saturating_add_unsigned(self.width().saturating_sub(46 * (nth - 1) * self.scale))
+             && y < self.y
+     }
+ 
+@@ -218,7 +224,7 @@ impl Window {
+             );
+ 
+             let mut x = self.x + 6 * scale;
+-            let w = max(self.x + 6 * scale, self.x + self.iwidth() - 18 * scale) - x;
++            let w = max(self.x + 6 * scale, self.x + self.iwidth() - 138 * scale) - x;
+             if w > 0 {
+                 let title_image = if focused {
+                     &self.title_image
+@@ -242,7 +248,7 @@ impl Window {
+             }
+ 
+             if self.resizable {
+-                x = max(self.x + 6, self.x + self.iwidth() - 36 * scale);
++                x = max(self.x + 6, self.x + self.iwidth() - 78 * scale);
+                 if x + 36 * scale <= self.x + self.iwidth() {
+                     let image_rect = Rect::new(
+                         x,
+@@ -259,8 +265,26 @@ impl Window {
                  }
              }
  
 +            // Minimise: no image ships for this button, so draw the bar
 +            // itself in the title text colour.
-+            x = max(self.x + 6, self.x + self.iwidth() - 54 * scale);
++            x = max(self.x + 6, self.x + self.iwidth() - 124 * scale);
 +            if x + 18 * scale <= self.x + self.iwidth() {
 +                let bar = Rect::new(
 +                    x + 5 * scale,
@@ -71,5 +99,8 @@ index f6d7a7a..980f983 100644
 +            }
 +
              if !self.unclosable {
-                 x = max(self.x + 6 * scale, self.x + self.iwidth() - 18 * scale);
+-                x = max(self.x + 6 * scale, self.x + self.iwidth() - 18 * scale);
++                x = max(self.x + 6 * scale, self.x + self.iwidth() - 32 * scale);
                  if x + 18 * scale <= self.x + self.iwidth() {
+                     let image_rect = Rect::new(
+                         x,
