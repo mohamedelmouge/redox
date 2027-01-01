@@ -13,7 +13,7 @@ use redox_desktop_shell::theme;
 use redox_desktop_shell::desktop;
 
 use orbclient::{
-    Color, EventOption, Renderer, Window, WindowFlag, K_0, K_1, K_2, K_3, K_4, K_5, K_6, K_7, K_8,
+    Color, Event, EventOption, Renderer, Window, WindowFlag, K_0, K_1, K_2, K_3, K_4, K_5, K_6, K_7, K_8,
     K_9, K_A, K_B, K_BKSP, K_C, K_D, K_DOWN, K_E, K_ENTER, K_ESC, K_F, K_F1, K_G, K_H, K_I, K_J,
     K_K, K_L, K_M, K_N, K_O, K_P, K_Q, K_R, K_S, K_SUPER, K_T, K_U, K_UP, K_V, K_W, K_X, K_Y, K_Z,
 };
@@ -22,6 +22,9 @@ use redox_desktop_shell::font5x7;
 
 struct OrbitalSurface<'a> {
     window: &'a mut Window,
+    /// Screen y minus window y: 0 for the desktop window, and the bar's top
+    /// edge for the bar window, which sits at the bottom of the screen.
+    dy: i32,
     /// The typeface the chrome draws with. `None` when the image carries no
     /// font file, and then every label falls back to the 5x7 bitmap table.
     face: Option<&'a face::Face>,
@@ -48,7 +51,7 @@ impl<'a> Surface for OrbitalSurface<'a> {
         if w <= 0 || h <= 0 {
             return;
         }
-        self.window.rect(x, y, w as u32, h as u32, to_color(color));
+        self.window.rect(x, y + self.dy, w as u32, h as u32, to_color(color));
     }
 
     /// The bitmap fallback: one scaled rect per lit pixel, used only when the
@@ -63,7 +66,7 @@ impl<'a> Surface for OrbitalSurface<'a> {
                         if bits & (1 << (font5x7::GLYPH_W - 1 - col)) != 0 {
                             self.window.rect(
                                 cx + col * scale,
-                                y + row as i32 * scale,
+                                y + self.dy + row as i32 * scale,
                                 scale as u32,
                                 scale as u32,
                                 to_color(color),
@@ -96,7 +99,7 @@ impl<'a> Surface for OrbitalSurface<'a> {
             px.push((gx, gy, blend(backdrop, color, cov)));
         });
         for (gx, gy, c) in px {
-            self.window.rect(gx, gy, 1, 1, to_color(c));
+            self.window.rect(gx, gy + self.dy, 1, 1, to_color(c));
         }
     }
 }
@@ -216,6 +219,28 @@ fn main() {
     };
     window.set(to_color(theme::LIGHT.desktop_bg));
 
+    // The taskbar gets its own window along the bottom edge, asked for as the
+    // front window: the desktop window must not be in front of the apps, but
+    // the bar must stay above them, which is what Windows does with its
+    // taskbar. Async for the same reason as the desktop window.
+    let bar_h = theme::TASKBAR_H;
+    let mut bar_window = match Window::new_flags(
+        0,
+        screen_h - bar_h,
+        screen_w,
+        bar_h,
+        "shell-bar",
+        &[WindowFlag::Front, WindowFlag::Async],
+    ) {
+        Some(w) => w,
+        None => {
+            eprintln!("redox-desktop-shell: could not open the taskbar window, starting the launcher");
+            fallback();
+            return;
+        }
+    };
+    bar_window.set(to_color(theme::LIGHT.surface));
+
     let face = match face::Face::from_image() {
         Some((f, path)) => {
             eprintln!("redox-desktop-shell: chrome font {path}");
@@ -256,8 +281,18 @@ fn main() {
         }
 
         if dirty {
-            let mut s = OrbitalSurface { window: &mut window, face: face.as_ref() };
-            view.paint(&mut s);
+            {
+                let mut s = OrbitalSurface { window: &mut window, dy: 0, face: face.as_ref() };
+                view.paint_desktop(&mut s);
+            }
+            {
+                let mut s = OrbitalSurface {
+                    window: &mut bar_window,
+                    dy: -(screen_h - bar_h),
+                    face: face.as_ref(),
+                };
+                view.paint_bar(&mut s);
+            }
             if !font_reported {
                 font_reported = true;
                 if let Some(f) = face.as_ref() {
@@ -270,13 +305,21 @@ fn main() {
                 }
             }
             window.update();
+            bar_window.update();
             dirty = false;
         }
 
+        let mut events: Vec<(bool, Event)> = Vec::new();
         for event in window.events() {
+            events.push((false, event));
+        }
+        for event in bar_window.events() {
+            events.push((true, event));
+        }
+        for (from_bar, event) in events {
             match event.to_option() {
                 EventOption::Mouse(mouse) => {
-                    pointer = (mouse.x, mouse.y);
+                    pointer = (mouse.x, mouse.y + if from_bar { screen_h - bar_h } else { 0 });
                 }
                 EventOption::Button(button) => {
                     // A click is a left press: orbclient reports position and

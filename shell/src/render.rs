@@ -173,7 +173,9 @@ impl ShellView {
         }
     }
 
-    pub fn paint(&self, s: &mut dyn Surface) {
+    /// Everything behind the windows: wallpaper, desktop icons and the Start
+    /// panel when it is open. Painted into the desktop window.
+    pub fn paint_desktop(&self, s: &mut dyn Surface) {
         let p = self.palette;
         self.paint_wallpaper(s);
 
@@ -193,6 +195,16 @@ impl ShellView {
             s.text_on(lr.x + 2, lr.y, 11, col, p.accent, desktop::ICONS[i].label);
         }
 
+        if self.menu_open {
+            self.paint_menu(s);
+        }
+    }
+
+    /// The taskbar on its own, painted into its own window so it stays above
+    /// the app windows. Coordinates are screen coordinates; the caller's
+    /// surface shifts them into the bar window.
+    pub fn paint_bar(&self, s: &mut dyn Surface) {
+        let p = self.palette;
         // Taskbar: one flat strip with a hairline on top, controls centred.
         s.rect(self.taskbar.bar.x, self.taskbar.bar.y, self.taskbar.bar.w, self.taskbar.bar.h, p.surface);
         s.rect(self.taskbar.bar.x, self.taskbar.bar.y, self.taskbar.bar.w, 1, p.border);
@@ -264,10 +276,13 @@ impl ShellView {
         let date_w = s.text_width(11, &date);
         s.text_on(self.taskbar.clock.x + self.taskbar.clock.w - time_w - 6, self.taskbar.clock.y + 4, 13, p.text, p.surface, &time);
         s.text_on(self.taskbar.clock.x + self.taskbar.clock.w - date_w - 6, self.taskbar.clock.y + 20, 11, p.text_muted, p.surface, &date);
+    }
 
-        if self.menu_open {
-            self.paint_menu(s);
-        }
+    /// Both parts into one surface. The binary paints them into two windows;
+    /// this keeps the tests and any single-window caller working.
+    pub fn paint(&self, s: &mut dyn Surface) {
+        self.paint_desktop(s);
+        self.paint_bar(s);
     }
 
     fn paint_menu(&self, s: &mut dyn Surface) {
