@@ -1,7 +1,7 @@
 Read-only window list and a focus control for the 2026 orbital (mirror commit a6132b1c2a).
 Apply after orbital-minimise.patch, from the orbital source root: patch -p1 < orbital-window-list.patch
 diff --git a/src/core.rs b/src/core.rs
-index 7b78015..e830370 100644
+index 7b78015..5d744d0 100644
 --- a/src/core.rs
 +++ b/src/core.rs
 @@ -57,6 +57,8 @@ enum Handle {
@@ -87,7 +87,7 @@ index 7b78015..e830370 100644
          //TODO: implement better clipboard mechanism
 +        if matches!(*handle, Handle::WindowFocus) {
 +            if let Ok(text) = str::from_utf8(buf) {
-+                if let Ok(id) = text.trim().parse::<u64>() {
++                if let Ok(id) = text.trim().parse::<usize>() {
 +                    self.handler.focus_window(id);
 +                }
 +            }
@@ -154,7 +154,7 @@ index 7b78015..e830370 100644
      }
  
 diff --git a/src/scheme.rs b/src/scheme.rs
-index 365da48..2396b35 100644
+index 365da48..75db152 100644
 --- a/src/scheme.rs
 +++ b/src/scheme.rs
 @@ -607,6 +607,48 @@ impl OrbitalScheme {
@@ -186,7 +186,7 @@ index 365da48..2396b35 100644
 +    /// Bring a window to the front and un-hide it, which is what clicking its
 +    /// taskbar button asks for. A window that is not there is ignored: the
 +    /// caller is a shell reading a list that may be a tick old.
-+    pub fn focus_window(&mut self, id: u64) {
++    pub fn focus_window(&mut self, id: usize) {
 +        let id = WindowId(id);
 +        {
 +            let Some(window) = self.windows.get_mut(&id) else {
