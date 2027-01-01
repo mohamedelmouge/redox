@@ -124,7 +124,7 @@ fn log_line(msg: &str) {
     if let Ok(mut file) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open("/home/user/shell.log")
+        .open("/tmp/shell.log")
     {
         let _ = writeln!(file, "{msg}");
     }
@@ -255,6 +255,11 @@ fn main() {
         &window_list(),
         theme::Theme::Light,
     );
+    log_line("redox-desktop-shell: start");
+    match std::fs::read_to_string("/scheme/orbital/list") {
+        Ok(text) => log_line(&format!("list ok: {:?}", text)),
+        Err(err) => log_line(&format!("list failed: {err}")),
+    }
     let mut dirty = true;
     let mut font_reported = false;
     let mut pointer = (0i32, 0i32);
