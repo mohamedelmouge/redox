@@ -114,33 +114,7 @@ impl<'a> Surface for OrbitalSurface<'a> {
 /// the server or this shell owns, so it gets no taskbar button.
 fn window_list() -> Vec<(u64, bool, bool, String)> {
     match std::fs::read_to_string("/scheme/orbital/list") {
-        Ok(text) => {
-            // TEMPORARY diagnostic while the editor window is invisible: the
-            // list is the only view of what orbital is compositing, so put it
-            // on stderr whenever it changes.
-            thread_local! {
-                static LAST: std::cell::RefCell<String> =
-                    const { std::cell::RefCell::new(String::new()) };
-            }
-            LAST.with(|last| {
-                let mut last = last.borrow_mut();
-                if *last != text {
-                    // stderr stops reaching the serial console once the
-                    // session starts, so the diagnostic goes to a file that
-                    // can be read from a terminal.
-                    use std::io::Write;
-                    if let Ok(mut f) = std::fs::OpenOptions::new()
-                        .create(true)
-                        .append(true)
-                        .open("/tmp/orbital-list.log")
-                    {
-                        let _ = writeln!(f, "---\n{}", text);
-                    }
-                    *last = text.clone();
-                }
-            });
-            redox_desktop_shell::taskbar::parse_window_list(&text)
-        }
+        Ok(text) => redox_desktop_shell::taskbar::parse_window_list(&text),
         Err(_) => Vec::new(),
     }
 }
