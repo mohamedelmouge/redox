@@ -29,6 +29,15 @@ jobs:
             printf '%s -> ' "$t"; command -v "$t" || echo MISSING
           done
 
+      - name: install cbindgen
+        run: |
+          # At 4bd254e relibc's headers target runs cbindgen from PATH; newer
+          # master pulls it in as a recipe dependency instead.
+          export PATH="$HOME/.cargo/bin:$PATH"
+          if command -v cbindgen >/dev/null 2>&1; then cbindgen --version; exit 0; fi
+          cargo install cbindgen --locked
+          cbindgen --version
+
       - name: install just
         run: |
           # cosmic-icons installs with a justfile; the container image has no just.

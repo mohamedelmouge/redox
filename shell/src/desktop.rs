@@ -12,17 +12,18 @@ pub struct DesktopIcon {
 }
 
 pub const ICONS: &[DesktopIcon] = &[
-    DesktopIcon { label: "Terminal", path: "/usr/bin/ion", icon: 1 },
-    DesktopIcon { label: "Files", path: "/usr/bin/orbital-files", icon: 2 },
+    DesktopIcon { label: "Terminal", path: "/usr/bin/cosmic-term", icon: 1 },
+    DesktopIcon { label: "Files", path: "/usr/bin/cosmic-files", icon: 2 },
     DesktopIcon { label: "Editor", path: "/usr/bin/cosmic-edit", icon: 3 },
-    DesktopIcon { label: "Images", path: "/usr/bin/orbital-image", icon: 4 },
-    DesktopIcon { label: "Settings", path: "/usr/bin/settings", icon: 5 },
+    DesktopIcon { label: "Images", path: "/usr/bin/viewer", icon: 4 },
 ];
 
+/// One column down the left edge, wrapping into a second column only when the
+/// screen is too short for the list.
 pub fn cell(index: usize, area: Rect) -> Rect {
-    let cols = (area.w / theme::ICON_CELL_W).max(1);
-    let col = index as i32 % cols;
-    let row = index as i32 / cols;
+    let rows = (area.h / theme::ICON_CELL_H).max(1) as usize;
+    let col = (index / rows) as i32;
+    let row = (index % rows) as i32;
     Rect::new(
         area.x + col * theme::ICON_CELL_W,
         area.y + row * theme::ICON_CELL_H,
@@ -74,11 +75,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn grid_fills_columns_then_rows() {
-        let area = Rect::new(0, 0, theme::ICON_CELL_W * 3, 600);
+    fn the_column_fills_top_to_bottom_then_wraps() {
+        // 600 / 100 = 6 rows, so the seventh icon starts the second column.
+        let area = Rect::new(0, 0, theme::ICON_CELL_W * 3, theme::ICON_CELL_H * 6);
         assert_eq!(cell(0, area).x, 0);
-        assert_eq!(cell(2, area).x, theme::ICON_CELL_W * 2);
-        assert_eq!(cell(3, area).y, theme::ICON_CELL_H);
+        assert_eq!(cell(0, area).y, 0);
+        assert_eq!(cell(5, area).y, theme::ICON_CELL_H * 5);
+        assert_eq!(cell(6, area).x, theme::ICON_CELL_W);
+        assert_eq!(cell(6, area).y, 0);
     }
 
     #[test]

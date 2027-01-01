@@ -3,10 +3,7 @@
 
 pub(crate) static SHARED_PRESCRIPT: &str = r#"
 # The uploaded toolchain tarballs carry no <target>-pkg-config wrapper, so build
-# scripts that resolve that name die with EACCES. Provide the name ourselves, on
-# a PATH directory that comes first, and point the crate's target variable at the
-# host binary as well. cookbook already exports PKG_CONFIG_LIBDIR and
-# PKG_CONFIG_SYSROOT_DIR for the target sysroot, so the flags stay cross-correct.
+# scripts that resolve that name die with EACCES. Provide the name ourselves.
 if [ -n "${COOKBOOK_BUILD}" ] && [ -n "${COOKBOOK_SYSROOT}" ]; then
     _pkgconf_shim="${COOKBOOK_BUILD}/pkgconfig-shim"
     if mkdir -p "${_pkgconf_shim}" "${COOKBOOK_SYSROOT}/bin" 2>/dev/null; then
@@ -19,7 +16,6 @@ if [ -n "${COOKBOOK_BUILD}" ] && [ -n "${COOKBOOK_SYSROOT}" ]; then
 fi
 export PKG_CONFIG=pkg-config
 export PKG_CONFIG_x86_64_unknown_redox=pkg-config
-[ -z "${COOKBOOK_VERBOSE}" ] || echo "DEBUG: pkg-config -> $(command -v pkg-config || echo MISSING); shim -> ${_pkgconf_shim}" >&2
 # Build dynamically
 function DYNAMIC_INIT {
     case "${TARGET}" in
@@ -461,35 +457,31 @@ function cookbook_python {
 
 pub(crate) static BUILD_POSTSCRIPT: &str = r#"
 # do not strip debug symbols
-STRIP_ARGS=("--strip-debug")
+STRIP_ARGS="--strip-debug"
 
 if [[ "$REDOXER_USE_CLANG" = "1" || "$REDOXER_USE_CLANG" = "true" ]]; then
     STRIP="llvm-strip"
     # clang 21 does not support verbose flag, only 23 or above
-    # [ -n "${COOKBOOK_VERBOSE_CMD}" ] && STRIP_ARGS+=("--verbose")
-    if [[ "$REDOXER_USE_LTO" = "1" || "$REDOXER_USE_LTO" = "true" ]]; then
-        # with thin-lto these symbols causes unnecessary rebuilds
-        STRIP_ARGS+=(
-            --regex
-            -N '^(\.str(\.[0-9]+)?|__func__\..+)\.llvm\.[0-9]+$'
-        )
-    fi
+    # [ -n "${COOKBOOK_VERBOSE_CMD}" ] && STRIP_ARGS+=" --verbose"
 else
     STRIP="${GNU_TARGET}-strip"
-    [ -n "${COOKBOOK_VERBOSE_CMD}" ] && STRIP_ARGS+=("-v")
+    [ -n "${COOKBOOK_VERBOSE_CMD}" ] && STRIP_ARGS+=" -v"
 fi
 
 strip_directory() {
   local target_dir="$1"
+  local strip_cmd="${STRIP}"
+  local strip_flags="${STRIP_ARGS:-}"
+
   find "$target_dir" -type f -print0 | while IFS= read -r -d '' file; do
     # check magic bytes for elf and ar before stripping
     local magic_bytes="$(od -An -t x1 -N 4 "$file" | tr -d ' \n')"
     if [[ "$magic_bytes" = "7f454c46" ]]; then
-      "${STRIP}" "${STRIP_ARGS[@]}" "$file" || [ -n "${COOKBOOK_CROSS_TARGET:-}" ]
+      "${STRIP}" ${STRIP_ARGS} "$file"
     fi
     if [[ "$magic_bytes" = "213c6172" ]]; then
       # this can fail in lto-ed static lib and rlib
-      "${STRIP}" "${STRIP_ARGS[@]}" "$file" || true
+      "${STRIP}" ${STRIP_ARGS} "$file" || true
     fi
   done
 }

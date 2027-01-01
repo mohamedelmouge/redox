@@ -45,6 +45,7 @@ RUN apt-get update \
         make \
         meson \
         nano \
+        nasm \
         ninja-build \
         patch \
         patchelf \

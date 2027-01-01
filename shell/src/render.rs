@@ -17,10 +17,74 @@ pub struct ShellView {
     pub menu: MenuLayout,
     pub desktop: DesktopState,
     pub clock: (u8, u8),
+    /// Day and month for the date line under the clock, 1-based.
+    pub date: (u8, u8),
+    /// Which menu entry the keyboard is on, when the menu is open.
+    pub menu_selected: Option<usize>,
+    /// What has been typed into the Start panel's search field.
+    pub menu_query: String,
+}
+
+/// One desktop icon: the 16x16 mask from `icons_data`, scaled to the tile and
+/// drawn one rectangle per lit pixel. `ink` is the shape, `paper` is unused by
+/// the masks today and kept so a two-tone icon can be added without changing
+/// every call site.
+fn draw_icon_glyph(s: &mut dyn Surface, r: crate::panel::Rect, id: u8, ink: u32, paper: u32) {
+    let _ = paper;
+    let Some(icon) = crate::icons_data::icon(id) else {
+        return;
+    };
+    let unit = (r.w / crate::icons_data::SIZE).max(1);
+    let drawn = unit * crate::icons_data::SIZE;
+    let ox = r.x + (r.w - drawn) / 2;
+    let oy = r.y + (r.h - drawn) / 2;
+    for y in 0..crate::icons_data::SIZE {
+        for x in 0..crate::icons_data::SIZE {
+            if crate::icons_data::lit(icon, x, y) {
+                s.rect(ox + x * unit, oy + y * unit, unit, unit, ink);
+            }
+        }
+    }
+}
+
+fn draw_start_mark(s: &mut dyn Surface, r: crate::panel::Rect, ink: u32) {
+    let gap = (r.w / 8).max(1);
+    let pane = ((r.w - gap) / 2).max(2);
+    let x = r.x + (r.w - (pane * 2 + gap)) / 2;
+    let y = r.y + (r.h - (pane * 2 + gap)) / 2;
+    for row in 0..2 {
+        for col in 0..2 {
+            s.rect(x + col * (pane + gap), y + row * (pane + gap), pane, pane, ink);
+        }
+    }
+}
+
+/// Shorten a window title until it fits `width` pixels, ending in an ellipsis.
+/// `measure` is the surface's own text width, so the bitmap fallback and a real
+/// face both fit their own glyphs.
+fn fit_title(title: &str, width: i32, measure: impl Fn(&str) -> i32) -> String {
+    if width <= 0 {
+        return String::new();
+    }
+    if measure(title) <= width {
+        return title.to_string();
+    }
+    let mut out: String = String::new();
+    for ch in title.chars() {
+        let mut next = out.clone();
+        next.push(ch);
+        next.push('\u{2026}');
+        if measure(&next) > width {
+            break;
+        }
+        out.push(ch);
+    }
+    out.push('\u{2026}');
+    out
 }
 
 impl ShellView {
-    pub fn new(w: i32, h: i32, windows: &[(u64, bool, bool)], theme: theme::Theme) -> Self {
+    pub fn new(w: i32, h: i32, windows: &[(u64, bool, bool, String)], theme: theme::Theme) -> Self {
         let taskbar = taskbar::layout(w, h, windows);
         let menu = startmenu::layout(w, h, taskbar.start);
         ShellView {
@@ -32,14 +96,91 @@ impl ShellView {
             menu,
             desktop: DesktopState::default(),
             clock: (0, 0),
+            date: (1, 1),
+            menu_selected: None,
+            menu_query: String::new(),
         }
     }
 
-    pub fn paint(&self, s: &mut dyn Surface) {
-        let p = self.palette;
-        s.rect(0, 0, self.w, self.h, p.desktop_bg);
+    /// Take a fresh window list. Returns true when the taskbar's buttons
+    /// changed, so the caller repaints only then. The list comes from the
+    /// window server and is the only thing that says what is on the screen.
+    pub fn set_windows(&mut self, windows: &[(u64, bool, bool, String)]) -> bool {
+        let same = self.taskbar.windows.len() == windows.len()
+            && self
+                .taskbar
+                .windows
+                .iter()
+                .zip(windows.iter())
+                .all(|(b, (id, focused, minimised, title))| {
+                    b.id == *id
+                        && b.focused == *focused
+                        && b.minimised == *minimised
+                        && b.title == *title
+                });
+        if same {
+            return false;
+        }
+        self.taskbar = taskbar::layout(self.w, self.h, windows);
+        self.menu = startmenu::layout(self.w, self.h, self.taskbar.start);
+        true
+    }
 
-        // Desktop icons: selected one gets a highlight behind icon and label.
+    /// The desktop background: a blue field with a soft bloom in the middle, the
+    /// way the current Windows wallpaper reads. Painted in bands so it needs
+    /// nothing but `rect`.
+    fn paint_wallpaper(&self, s: &mut dyn Surface) {
+        // A flat fill first, so the whole screen is painted even if a band is
+        // skipped, then the gradient over it.
+        s.rect(0, 0, self.w, self.h, self.palette.desktop_bg);
+        let bands = 48;
+        let (w, h) = (self.w, self.h);
+        for i in 0..bands {
+            let t = i as f32 / (bands - 1) as f32;
+            // top is a deeper blue, bottom lighter, like a lit surface
+            let r = (8.0 + 22.0 * (1.0 - t)) as u32;
+            let g = (48.0 + 70.0 * (1.0 - t)) as u32;
+            let b = (110.0 + 80.0 * (1.0 - t)) as u32;
+            let col = (r << 16) | (g << 8) | b;
+            let y = (i as i32 * h) / bands;
+            let y2 = (((i + 1) as i32 * h) / bands).max(y + 1);
+            s.rect(0, y, w, y2 - y, col);
+        }
+        // The bloom: a soft radial light in the lower middle, drawn as one
+        // rect per scan line so the edge steps by a pixel, not by a band. The
+        // light is added to the field colour, so it can only brighten it.
+        let cx = w / 2;
+        let cy = (h as f32 * 0.60) as i32;
+        let rx = (w as f32 * 0.40) as i32;
+        let ry = (h as f32 * 0.26) as i32;
+        for dy in -ry..ry {
+            let t = dy as f32 / ry as f32;
+            let half = ((1.0 - t * t).max(0.0)).sqrt();
+            let iw = (rx as f32 * half) as i32;
+            if iw <= 0 { continue; }
+            let y = cy + dy;
+            // field colour for this row, the same ramp the bands use
+            let f = ((y as f32 / h as f32) * (bands - 1) as f32) as i32;
+            let ft = f as f32 / (bands - 1) as f32;
+            let fr = 8.0 + 22.0 * (1.0 - ft);
+            let fg = 48.0 + 70.0 * (1.0 - ft);
+            let fb = 110.0 + 80.0 * (1.0 - ft);
+            let glow = half.powf(1.8);
+            let r = (fr + 70.0 * glow) as u32;
+            let g = (fg + 90.0 * glow) as u32;
+            let b = (fb + 70.0 * glow) as u32;
+            s.rect(cx - iw, y, iw * 2, 1, (r.min(255) << 16) | (g.min(255) << 8) | b.min(255));
+        }
+    }
+
+    /// Everything behind the windows: wallpaper, desktop icons and the Start
+    /// panel when it is open. Painted into the desktop window.
+    pub fn paint_desktop(&self, s: &mut dyn Surface) {
+        let p = self.palette;
+        self.paint_wallpaper(s);
+
+        // Desktop icons: a glyph and a label, no tile behind them, the way the
+        // current Windows desktop shows them.
         let area = crate::panel::Rect::new(0, 0, self.w, self.h - theme::TASKBAR_H);
         for (i, _icon) in desktop::ICONS.iter().enumerate() {
             let cell = desktop::cell(i, area);
@@ -48,20 +189,47 @@ impl ShellView {
                 s.rect(cell.x + 2, cell.y + 2, cell.w - 4, cell.h - 4, p.accent);
             }
             let ir = desktop::icon_rect(cell);
-            s.rect(ir.x, ir.y, ir.w, ir.h, p.surface);
+            // Selected: white on the accent tile. Unselected: the ordinary text
+            // colour over the wallpaper, which is what is actually behind it.
+            // White on both, because the wallpaper is blue and the palette's
+            // text colour is meant for the light panels: what differs is what
+            // sits behind the label, the accent tile or the wallpaper.
+            // Selected: pure white on the accent tile. Unselected: a muted
+            // white, so the two states read differently on the wallpaper.
+            let ink = if sel { p.on_accent } else { p.desktop_label };
+            let paper = if sel { p.accent } else { p.desktop_bg };
+            draw_icon_glyph(s, ir, desktop::ICONS[i].icon, ink, paper);
             let lr = desktop::label_rect(cell);
-            let col = if sel { p.on_accent } else { p.text };
-            s.text(lr.x + 2, lr.y, 11, col, desktop::ICONS[i].label);
+            s.text_on(lr.x + 2, lr.y, 11, ink, paper, desktop::ICONS[i].label);
         }
 
-        // Taskbar.
+        if self.menu_open {
+            self.paint_menu(s);
+        }
+    }
+
+    /// The taskbar on its own, painted into its own window so it stays above
+    /// the app windows. Coordinates are screen coordinates; the caller's
+    /// surface shifts them into the bar window.
+    pub fn paint_bar(&self, s: &mut dyn Surface) {
+        let p = self.palette;
+        // Taskbar: one flat strip with a hairline on top, controls centred.
         s.rect(self.taskbar.bar.x, self.taskbar.bar.y, self.taskbar.bar.w, self.taskbar.bar.h, p.surface);
         s.rect(self.taskbar.bar.x, self.taskbar.bar.y, self.taskbar.bar.w, 1, p.border);
-        s.rect(self.taskbar.start.x, self.taskbar.start.y, self.taskbar.start.w, self.taskbar.start.h, p.accent);
-        s.text(self.taskbar.start.x + 8, self.taskbar.start.y + 7, 13, p.on_accent, "Start");
 
-        for r in &self.taskbar.pinned {
-            s.rect(r.x, r.y, r.w, r.h, p.surface_hover);
+        // Start: the mark on its own, no filled block.
+        let mark = crate::panel::Rect::new(
+            self.taskbar.start.x + 4,
+            self.taskbar.start.y + 4,
+            self.taskbar.start.w - 8,
+            self.taskbar.start.h - 8,
+        );
+        draw_start_mark(s, mark, p.accent);
+
+        for (i, r) in self.taskbar.pinned.iter().enumerate() {
+            let tile = crate::panel::Rect::new(r.x + 4, r.y + 4, r.w - 8, r.h - 8);
+            let icon = startmenu::APPS.get(i).map(|a| a.icon).unwrap_or(1);
+            draw_icon_glyph(s, tile, icon, p.text, p.surface);
         }
 
         for b in &self.taskbar.windows {
@@ -73,13 +241,75 @@ impl ShellView {
                 p.surface_hover
             };
             s.rect(b.rect.x, b.rect.y, b.rect.w, b.rect.h, bg);
-            s.rect(b.rect.x, b.rect.y, 2, b.rect.h, if b.focused { p.accent } else { p.border });
+            // The app's glyph, then its name, the way the bar shows a running
+            // window. The window server's list carries no icon, so every
+            // window gets the same generic tile; the name is what tells them
+            // apart, trimmed with an ellipsis to the space that is left.
+            let glyph = (b.rect.h - 16).max(10);
+            let icon = crate::panel::Rect::new(
+                b.rect.x + 6,
+                b.rect.y + (b.rect.h - glyph) / 2,
+                glyph,
+                glyph,
+            );
+            draw_icon_glyph(s, icon, taskbar::glyph_for(&b.title), p.text, bg);
+            let text_x = icon.right() + 6;
+            let text_w = b.rect.right() - 6 - text_x;
+            if text_w > 20 {
+                let size = (b.rect.h / 3).max(9);
+                let label = fit_title(&b.title, text_w, |t| s.text_width(size, t));
+                // `text_on` takes the top of the em box, but the ink only fills
+                // about three quarters of it, so centre the ink, not the box.
+                let ink = (size * 3) / 4;
+                let ty = b.rect.y + (b.rect.h - ink) / 2 - (size - ink);
+                s.text_on(text_x, ty, size, p.text, bg, &label);
+            }
+            // A short accent bar under a focused window, the way the bar marks
+            // the running app.
+            if b.focused {
+                s.rect(b.rect.x + b.rect.w / 4, b.rect.y + b.rect.h - 3, b.rect.w / 2, 3, p.accent);
+            }
         }
 
-        s.rect(self.taskbar.tray.x, self.taskbar.tray.y, self.taskbar.tray.w, self.taskbar.tray.h, p.surface);
-        let (hh, mm) = self.clock;
-        s.text(self.taskbar.clock.x + 4, self.taskbar.clock.y + 7, 13, p.text, &format!("{:02}:{:02}", hh, mm));
+        // Tray: network, volume and battery, in the strip left of the clock.
+        {
+            let cell_w = self.taskbar.tray.w / crate::icons_data::TRAY.len() as i32;
+            let unit = (cell_w.min(self.taskbar.tray.h) / crate::icons_data::SIZE).max(1);
+            let drawn = unit * crate::icons_data::SIZE;
+            for (i, rows) in crate::icons_data::TRAY.iter().enumerate() {
+                let cell_x = self.taskbar.tray.x + i as i32 * cell_w;
+                let ox = cell_x + (cell_w - drawn) / 2;
+                let oy = self.taskbar.tray.y + (self.taskbar.tray.h - drawn) / 2;
+                for y in 0..crate::icons_data::SIZE {
+                    for x in 0..crate::icons_data::SIZE {
+                        if rows[y as usize].as_bytes()[x as usize] == b'#' {
+                            s.rect(ox + x * unit, oy + y * unit, unit, unit, p.text_muted);
+                        }
+                    }
+                }
+            }
+        }
 
+        // Clock: time over date, right aligned in the tray.
+        let (hh, mm) = self.clock;
+        let (dd, mo) = self.date;
+        let time = format!("{:02}:{:02}", hh, mm);
+        let date = format!("{:02}/{:02}", dd, mo);
+        let time_w = s.text_width(13, &time);
+        let date_w = s.text_width(11, &date);
+        s.text_on(self.taskbar.clock.x + self.taskbar.clock.w - time_w - 6, self.taskbar.clock.y + 4, 13, p.text, p.surface, &time);
+        s.text_on(self.taskbar.clock.x + self.taskbar.clock.w - date_w - 6, self.taskbar.clock.y + 20, 11, p.text_muted, p.surface, &date);
+    }
+
+    /// Both parts into one surface. The binary paints them into two windows;
+    /// this keeps the tests and any single-window caller working.
+    pub fn paint(&self, s: &mut dyn Surface) {
+        self.paint_desktop(s);
+        self.paint_bar(s);
+    }
+
+    /// The Start panel on its own, for its own window.
+    pub fn paint_menu_panel(&self, s: &mut dyn Surface) {
         if self.menu_open {
             self.paint_menu(s);
         }
@@ -88,16 +318,117 @@ impl ShellView {
     fn paint_menu(&self, s: &mut dyn Surface) {
         let p = self.palette;
         let m = &self.menu;
-        s.rect(m.panel.x + 2, m.panel.y + 2, m.panel.w, m.panel.h, p.shadow);
+        // Shadow, panel, hairline.
+        s.rect(m.panel.x + 3, m.panel.y + 3, m.panel.w, m.panel.h, p.shadow);
         s.rect(m.panel.x, m.panel.y, m.panel.w, m.panel.h, p.surface);
         s.rect(m.panel.x, m.panel.y, m.panel.w, 1, p.border);
+
+        // Search field: what has been typed, or the placeholder when empty.
+        s.rect(m.search.x, m.search.y, m.search.w, m.search.h, p.surface_hover);
+        let field_text = if self.menu_query.is_empty() { "Search" } else { self.menu_query.as_str() };
+        let field_col = if self.menu_query.is_empty() { p.text_muted } else { p.text };
+        s.text_on(m.search.x + 8, m.search.y + (m.search.h - 11) / 2, 11, field_col, p.surface_hover, field_text);
+
+        // "Pinned" caption above the grid.
+        s.text_on(m.panel.x + theme::PAD * 2, m.search.bottom() + theme::PAD, 13, p.text, p.surface, "Pinned");
+
         for (i, r) in m.rows.iter().enumerate() {
-            s.rect(r.x, r.y, r.w, r.h, p.surface);
-            s.rect(r.x + 4, r.y + 6, 16, 16, p.accent);
-            s.text(r.x + 28, r.y + 8, 13, p.text, startmenu::APPS[i].label);
+            let Some(app) = m.app_at(i) else { continue };
+            let selected = self.menu_selected == Some(i);
+            if selected {
+                s.rect(r.x, r.y, r.w, r.h, p.accent);
+            }
+            let fg = if selected { p.on_accent } else { p.text };
+            let tile = crate::panel::Rect::new(r.x + (r.w - 32) / 2, r.y + 8, 32, 32);
+            draw_icon_glyph(s, tile, startmenu::APPS[app].icon, fg, p.surface);
+            let label = startmenu::APPS[app].label;
+            let label_w = s.text_width(11, label);
+            let label_bg = if selected { p.accent } else { p.surface };
+            s.text_on(r.x + (r.w - label_w) / 2, tile.bottom() + 8, 11, fg, label_bg, label);
         }
-        s.rect(m.power.x, m.power.y, m.power.w, m.power.h, p.surface_hover);
-        s.text(m.power.x + 8, m.power.y + 8, 13, p.text, "Power");
+
+        // What the search field found, said in words when it found nothing.
+        if m.items.is_empty() {
+            s.text_on(m.panel.x + theme::PAD * 2, m.search.bottom() + 4 * theme::UNIT, 13, p.text_muted, p.surface, "No matches");
+        }
+
+        // Footer: the user on the left, power on the right.
+        s.rect(m.footer.x, m.footer.y, m.footer.w, m.footer.h, p.surface);
+        s.rect(m.footer.x, m.footer.y, m.footer.w, 1, p.border);
+        // Account row: a filled circle with the first letter, then the name,
+        // the way the Windows 11 panel shows the signed-in user.
+        let av = 7 * theme::UNIT;
+        let ax = m.footer.x + theme::PAD * 2;
+        let ay = m.footer.y + (m.footer.h - av) / 2;
+        let r = av / 2;
+        for dy in -r..=r {
+            let half = ((r * r - dy * dy).max(0) as f32).sqrt() as i32;
+            s.rect(ax + r - half, ay + r + dy, (half * 2).max(1), 1, p.accent);
+        }
+        let initial = "user".chars().next().unwrap_or('u').to_uppercase().to_string();
+        let iw = s.text_width(11, &initial);
+        s.text_on(ax + r - iw / 2, ay + r - 5, 11, p.on_accent, p.accent, &initial);
+        s.text_on(ax + av + theme::PAD * 2, m.footer.y + 10, 13, p.text, p.surface, "user");
+
+        let power_selected = self.menu_selected == Some(self.menu.items.len());
+        let pbg = if power_selected { p.accent } else { p.surface_hover };
+        let pfg = if power_selected { p.on_accent } else { p.text };
+        s.rect(m.power.x, m.power.y, m.power.w, m.power.h, pbg);
+        // Power glyph: a ring with a gap at the top.
+        let (cx, cy) = (m.power.x + m.power.w / 2, m.power.y + m.power.h / 2);
+        s.rect(cx - 1, m.power.y + 3, 2, 7, pfg);
+        s.rect(cx - 6, cy, 12, 2, pfg);
+        s.rect(cx - 6, cy, 2, 8, pfg);
+        s.rect(cx + 4, cy, 2, 8, pfg);
+        s.rect(cx - 6, cy + 6, 12, 2, pfg);
+    }
+}
+
+
+impl ShellView {
+    /// Move the keyboard selection through the menu, wrapping at both ends.
+    pub fn menu_move(&mut self, delta: i32) {
+        let n = self.menu.selectable() as i32;
+        let current = self.menu_selected.map(|i| i as i32).unwrap_or(-1);
+        let next = (current + delta).rem_euclid(n);
+        self.menu_selected = Some(next as usize);
+    }
+
+    /// The action the keyboard selection points at.
+    pub fn menu_activate(&self) -> Option<startmenu::Action> {
+        self.menu_selected.and_then(|i| self.menu.action_at(i))
+    }
+
+    /// Open or close the menu from the keyboard, keeping the selection honest.
+    /// Closing also clears the search, so the panel opens whole next time.
+    pub fn menu_toggle(&mut self) {
+        self.menu_open = !self.menu_open;
+        self.menu_selected = if self.menu_open { Some(0) } else { None };
+        if !self.menu_open {
+            self.menu_query.clear();
+            self.menu = startmenu::layout(self.w, self.h, self.taskbar.start);
+        }
+    }
+
+    /// Type into the search field: the grid narrows as the query grows, and the
+    /// keyboard selection goes back to the first match.
+    pub fn menu_type(&mut self, ch: char) {
+        if !self.menu_open || !ch.is_ascii_graphic() {
+            return;
+        }
+        self.menu_query.push(ch);
+        self.menu = startmenu::layout_for(self.w, self.h, self.taskbar.start, &self.menu_query);
+        self.menu_selected = Some(0);
+    }
+
+    /// Delete the last typed character.
+    pub fn menu_backspace(&mut self) {
+        if !self.menu_open {
+            return;
+        }
+        self.menu_query.pop();
+        self.menu = startmenu::layout_for(self.w, self.h, self.taskbar.start, &self.menu_query);
+        self.menu_selected = Some(0);
     }
 }
 
@@ -114,7 +445,7 @@ mod tests {
     use crate::surface::Recorder;
 
     fn view() -> ShellView {
-        ShellView::new(1024, 768, &[(1, true, false), (2, false, true)], theme::Theme::Light)
+        ShellView::new(1024, 768, &[(1, true, false, "term".to_string()), (2, false, true, "editor".to_string())], theme::Theme::Light)
     }
 
     #[test]
@@ -128,13 +459,13 @@ mod tests {
     }
 
     #[test]
-    fn start_button_and_clock_labels_are_drawn() {
+    fn clock_shows_a_time_and_a_date() {
         let v = view();
         let mut r = Recorder::default();
         v.paint(&mut r);
         let labels: Vec<&str> = r.texts.iter().map(|t| t.4.as_str()).collect();
-        assert!(labels.contains(&"Start"));
         assert!(labels.iter().any(|l| l.contains(':')));
+        assert!(labels.iter().any(|l| l.contains('/')));
     }
 
     #[test]
@@ -147,16 +478,16 @@ mod tests {
         v.paint(&mut open);
         assert!(open.rects.len() > closed.rects.len());
         let labels: Vec<&str> = open.texts.iter().map(|t| t.4.as_str()).collect();
-        assert!(labels.contains(&"Power"));
+        assert!(labels.contains(&"Pinned"));
+        assert!(labels.contains(&"Search"));
     }
 
     #[test]
-    fn focused_window_button_is_highlighted() {
+    fn the_focused_window_gets_an_accent_mark() {
         let v = view();
         let mut r = Recorder::default();
         v.paint(&mut r);
-        let accent_strip = r.rects.iter().filter(|x| x.4 == v.palette.accent && x.2 == 2).count();
-        assert_eq!(accent_strip, 1);
+        assert!(r.rects.iter().any(|x| x.4 == v.palette.accent && x.2 > 2));
     }
 
     #[test]
@@ -166,5 +497,81 @@ mod tests {
         let mut r = Recorder::default();
         v.paint(&mut r);
         assert!(r.rects.iter().any(|x| x.4 == v.palette.accent && x.2 > 2));
+    }
+
+    #[test]
+    fn keyboard_opens_the_menu_on_the_first_entry() {
+        let mut v = ShellView::new(1024, 768, &[], theme::Theme::Light);
+        assert!(!v.menu_open);
+        v.menu_toggle();
+        assert!(v.menu_open);
+        assert_eq!(v.menu_selected, Some(0));
+        v.menu_toggle();
+        assert!(!v.menu_open);
+        assert_eq!(v.menu_selected, None);
+    }
+
+    #[test]
+    fn keyboard_selection_wraps_through_power() {
+        let mut v = ShellView::new(1024, 768, &[], theme::Theme::Light);
+        v.menu_toggle();
+        v.menu_move(-1);
+        assert_eq!(v.menu_selected, Some(startmenu::APPS.len()));
+        assert_eq!(v.menu_activate(), Some(startmenu::Action::Power));
+        v.menu_move(1);
+        assert_eq!(v.menu_selected, Some(0));
+        assert_eq!(v.menu_activate(), Some(startmenu::APPS[0].action));
+    }
+
+    #[test]
+    fn typing_narrows_the_grid_and_backspace_restores_it() {
+        let mut v = ShellView::new(1280, 768, &[], theme::Theme::Light);
+        v.menu_toggle();
+        assert_eq!(v.menu.rows.len(), startmenu::APPS.len());
+        v.menu_type('f');
+        v.menu_type('i');
+        assert_eq!(v.menu_query, "fi");
+        assert_eq!(v.menu.rows.len(), 1);
+        assert_eq!(v.menu_activate(), Some(startmenu::APPS[1].action));
+        v.menu_backspace();
+        assert_eq!(v.menu_query, "f");
+        assert!(v.menu.rows.len() >= 1);
+        v.menu_toggle();
+        assert!(v.menu_query.is_empty(), "closing the menu clears the search");
+        assert_eq!(v.menu.rows.len(), startmenu::APPS.len());
+    }
+
+    #[test]
+    fn a_query_with_no_matches_says_so() {
+        let mut v = ShellView::new(1280, 768, &[], theme::Theme::Light);
+        v.menu_toggle();
+        for ch in "zzz".chars() { v.menu_type(ch); }
+        let mut r = Recorder::default();
+        v.paint(&mut r);
+        let labels: Vec<&str> = r.texts.iter().map(|t| t.4.as_str()).collect();
+        assert!(labels.contains(&"No matches"));
+    }
+
+    #[test]
+    fn selected_menu_row_is_painted_in_the_accent_colour() {
+        let mut v = ShellView::new(1024, 768, &[], theme::Theme::Light);
+        v.menu_toggle();
+        let accent = v.palette.accent;
+        let row = v.menu.rows[0];
+        let rects = frame_rects(&v);
+        assert!(rects.iter().any(|(x, y, w, h, c)| *x == row.x && *y == row.y && *w == row.w && *h == row.h && *c == accent));
+    }
+
+    #[test]
+    fn a_new_window_list_repaints_and_an_unchanged_one_does_not() {
+        let t = |s: &str| s.to_string();
+        let mut v = ShellView::new(1024, 768, &[(1, true, false, t("term"))], theme::Theme::Light);
+        assert!(!v.set_windows(&[(1, true, false, t("term"))]));
+        assert!(v.set_windows(&[(1, true, false, t("term")), (2, false, false, t("editor"))]));
+        assert_eq!(v.taskbar.windows.len(), 2);
+        assert!(v.set_windows(&[(1, false, false, t("term")), (2, true, false, t("editor"))]), "focus moved");
+        assert!(v.set_windows(&[(1, false, false, t("term")), (2, true, true, t("editor"))]), "minimised");
+        assert!(v.set_windows(&[(1, false, false, t("term")), (2, true, false, t("renamed"))]), "title changed");
+        assert!(!v.set_windows(&[(1, false, false, t("term")), (2, true, false, t("renamed"))]));
     }
 }

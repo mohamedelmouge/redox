@@ -1,0 +1,208 @@
+Read-only window list and a focus control for the 2026 orbital (mirror commit a6132b1c2a).
+Apply after orbital-minimise.patch, from the orbital source root: patch -p1 < orbital-window-list.patch
+diff --git a/src/core.rs b/src/core.rs
+index 7b78015..5d744d0 100644
+--- a/src/core.rs
++++ b/src/core.rs
+@@ -57,6 +57,8 @@ enum Handle {
+     DisplaySize(usize),
+     Window(WindowId),
+     Clipboard(WindowId),
++    WindowList(usize),
++    WindowFocus,
+ }
+ 
+ pub struct Orbital {
+@@ -356,6 +358,29 @@ impl SchemeSync for Orbital {
+             });
+         }
+ 
++        // A read-only listing of the windows. Kept as a separate open path so
++        // that opening a window keeps its existing meaning.
++        // A write-only control path: write a window id to bring it forward.
++        if path == "focus" {
++            let new_id = self.next_id;
++            self.handles.insert(new_id, Handle::WindowFocus);
++            self.next_id += 1;
++            return Ok(OpenResult::ThisScheme {
++                number: new_id,
++                flags: NewFdFlags::empty(),
++            });
++        }
++
++        if path == "list" || path == "window-list" {
++            let new_id = self.next_id;
++            self.handles.insert(new_id, Handle::WindowList(0));
++            self.next_id += 1;
++            return Ok(OpenResult::ThisScheme {
++                number: new_id,
++                flags: NewFdFlags::empty(),
++            });
++        }
++
+         let mut parts = path.split('/');
+ 
+         let path_first_char = path.chars().nth(0).unwrap_or('\0');
+@@ -416,11 +441,36 @@ impl SchemeSync for Orbital {
+         let Some(handle) = self.handles.get(&id) else {
+             return Err(syscall::Error::new(EBADF));
+         };
++        if matches!(*handle, Handle::WindowList(_)) {
++            // Read once through: the kernel hands a scheme read the fd offset,
++            // and a reader like cat may pass zero every time, so keep our own
++            // cursor as well and answer zero at the end.
++            let text = self.handler.window_list();
++            let bytes = text.as_bytes();
++            let start = match self.handles.get(&id) {
++                Some(&Handle::WindowList(pos)) => pos.max(offset as usize),
++                _ => offset as usize,
++            };
++            if start >= bytes.len() {
++                return Ok(0);
++            }
++            let n = (bytes.len() - start).min(buf.len());
++            buf[..n].copy_from_slice(&bytes[start..start + n]);
++            if let Some(Handle::WindowList(pos)) = self.handles.get_mut(&id) {
++                *pos = start + n;
++            }
++            return Ok(n);
++        }
+         //TODO: implement better clipboard mechanism
+         let id = match *handle {
+             Handle::Clipboard(id) => return self.handler.handle_clipboard_read(id, offset, buf),
+             Handle::Window(id) => id,
+-            Handle::SchemeRoot | Handle::DisplaySize(_) => return Err(syscall::Error::new(EBADF)),
++            Handle::WindowFocus
++            | Handle::WindowList(_)
++            | Handle::SchemeRoot
++            | Handle::DisplaySize(_) => {
++                return Err(syscall::Error::new(EBADF))
++            }
+         };
+ 
+         let slice: &mut [Event] = unsafe {
+@@ -444,10 +494,23 @@ impl SchemeSync for Orbital {
+             return Err(syscall::Error::new(EBADF));
+         };
+         //TODO: implement better clipboard mechanism
++        if matches!(*handle, Handle::WindowFocus) {
++            if let Ok(text) = str::from_utf8(buf) {
++                if let Ok(id) = text.trim().parse::<usize>() {
++                    self.handler.focus_window(id);
++                }
++            }
++            return Ok(buf.len());
++        }
+         let id = match *handle {
+             Handle::Clipboard(id) => return self.handler.handle_clipboard_write(id, offset, buf),
+             Handle::Window(id) => id,
+-            Handle::SchemeRoot | Handle::DisplaySize(_) => return Err(syscall::Error::new(EBADF)),
++            Handle::WindowFocus
++            | Handle::WindowList(_)
++            | Handle::SchemeRoot
++            | Handle::DisplaySize(_) => {
++                return Err(syscall::Error::new(EBADF))
++            }
+         };
+ 
+         if let Ok(msg) = str::from_utf8(buf) {
+@@ -629,6 +692,22 @@ impl SchemeSync for Orbital {
+             _ => Err(syscall::Error::new(EBADF)),
+         }
+     }
++    fn fstat(
++        &mut self,
++        id: usize,
++        stat: &mut syscall::Stat,
++        _ctx: &CallerCtx,
++    ) -> syscall::Result<()> {
++        // The window list has to look like a regular file of known length,
++        // because opening a scheme path asks the scheme for its stat.
++        if matches!(self.handles.get(&id), Some(&Handle::WindowList(_))) {
++            stat.st_mode = syscall::MODE_FILE;
++            stat.st_size = self.handler.window_list().len() as u64;
++            Ok(())
++        } else {
++            Err(syscall::Error::new(EBADF))
++        }
++    }
+     fn fsync(&mut self, id: usize, _ctx: &CallerCtx) -> syscall::Result<()> {
+         let Some(&Handle::Window(id) | &Handle::Clipboard(id)) = self.handles.get(&id) else {
+             return Err(syscall::Error::new(EBADF));
+@@ -677,7 +756,10 @@ impl Orbital {
+         if let Some(handle) = self.handles.get(&id) {
+             match *handle {
+                 Handle::Clipboard(id) | Handle::Window(id) => self.handler.should_delay(id),
+-                Handle::SchemeRoot | Handle::DisplaySize(_) => false,
++                Handle::WindowFocus
++                | Handle::WindowList(_)
++                | Handle::SchemeRoot
++                | Handle::DisplaySize(_) => false,
+             }
+         } else {
+             false
+@@ -692,7 +774,10 @@ impl Orbital {
+         match handle {
+             Handle::Clipboard(_id) => {}
+             Handle::Window(id) => self.handler.handle_window_close(id),
+-            Handle::SchemeRoot | Handle::DisplaySize(_) => {}
++            Handle::WindowFocus
++            | Handle::WindowList(_)
++            | Handle::SchemeRoot
++            | Handle::DisplaySize(_) => {}
+         };
+     }
+ 
+diff --git a/src/scheme.rs b/src/scheme.rs
+index 365da48..75db152 100644
+--- a/src/scheme.rs
++++ b/src/scheme.rs
+@@ -607,6 +607,48 @@ impl OrbitalScheme {
+     }
+ 
+     /// Called to flush a window. It's usually a good idea to redraw here.
++    /// A read-only listing of the windows, so a tool with no pointer can see
++    /// what is on the screen. One window per line, in focus order:
++    /// `<id> <x> <y> <w> <h> <hidden 0|1> <title>`
++    pub fn window_list(&self) -> String {
++        let mut out = String::new();
++        for id in self.order.focus_order() {
++            if let Some(window) = self.windows.get(&id) {
++                out.push_str(&format!(
++                    "{} {} {} {} {} {} {}\n",
++                    id.0,
++                    window.x,
++                    window.y,
++                    window.w,
++                    window.h,
++                    if window.hidden { 1 } else { 0 },
++                    window.title
++                ));
++            }
++        }
++        out
++    }
++
++    /// Bring a window to the front and un-hide it, which is what clicking its
++    /// taskbar button asks for. A window that is not there is ignored: the
++    /// caller is a shell reading a list that may be a tick old.
++    pub fn focus_window(&mut self, id: usize) {
++        let id = WindowId(id);
++        {
++            let Some(window) = self.windows.get_mut(&id) else {
++                return;
++            };
++            window.hidden = false;
++        }
++        if let Some(old) = self.order.focused() {
++            if old != id {
++                self.focus(old, false);
++            }
++        }
++        self.order.make_focused(id);
++        self.focus(id, true);
++    }
++
+     pub fn handle_window_sync(&mut self, id: WindowId, damages: Option<Vec<Rect>>) -> Result<()> {
+         let window = self.windows.get_mut(&id).ok_or(Error::new(EBADF))?;
+         window.handle_window_sync(&damages);

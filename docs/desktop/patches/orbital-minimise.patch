@@ -1,0 +1,106 @@
+Minimise button and Windows-width caption buttons for the 2026 orbital (mirror commit a6132b1c2a).
+Apply from the orbital source root with: patch -p1 < orbital-minimise.patch
+diff --git a/src/scheme.rs b/src/scheme.rs
+index 6210516..365da48 100644
+--- a/src/scheme.rs
++++ b/src/scheme.rs
+@@ -1673,9 +1673,12 @@ impl OrbitalScheme {
+                     window.resizable && window.max_contains(self.cursor_x, self.cursor_y);
+                 let on_close_btn =
+                     !window.unclosable && window.close_contains(self.cursor_x, self.cursor_y);
++                let on_min_btn = window.min_contains(self.cursor_x, self.cursor_y);
+                 // pressed down
+                 if event.left && !self.cursor_left {
+-                    if !on_max_btn && !on_close_btn {
++                    // None of the three caption buttons starts a drag: a press
++                    // on minimise used to move the window as well as hide it.
++                    if !on_max_btn && !on_close_btn && !on_min_btn {
+                         self.dragging = DragMode::Title(id, self.cursor_x, self.cursor_y);
+                     }
+                 }
+@@ -1683,6 +1686,12 @@ impl OrbitalScheme {
+                 if !event.left && self.cursor_left {
+                     if on_max_btn {
+                         Self::tile_window(&mut self.compositor, window, TilePosition::Maximized);
++                    } else if on_min_btn {
++                        // Hide it: the compositor skips hidden windows, and the
++                        // window keeps its geometry for when it comes back.
++                        if let Some(window) = self.windows.get_mut(&id) {
++                            window.hidden = true;
++                        }
+                     } else if on_close_btn {
+                         if let Some(window) = self.windows.get_mut(&id) {
+                             window.event(QuitEvent.to_event());
+diff --git a/src/window.rs b/src/window.rs
+index f6d7a7a..6dd00d8 100644
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -182,14 +182,20 @@ impl Window {
+         !self.borderless && self.btn_contains(x, y, 1)
+     }
+ 
++    /// The minimise button sits left of maximise, in the third slot that
++    /// `btn_contains` already accounts for.
++    pub fn min_contains(&self, x: i32, y: i32) -> bool {
++        !self.borderless && self.btn_contains(x, y, 3)
++    }
++
+     fn btn_contains(&self, x: i32, y: i32, nth: u32) -> bool {
+         x >= self.x.saturating_add_unsigned(max(
+             6 * self.scale,
+-            self.width().saturating_sub(18 * nth * self.scale),
++            self.width().saturating_sub(46 * nth * self.scale),
+         )) && y >= self.y.saturating_sub_unsigned(TITLE_HEIGHT * self.scale)
+             && x < self
+                 .x
+-                .saturating_add_unsigned(self.width().saturating_sub(18 * (nth - 1) * self.scale))
++                .saturating_add_unsigned(self.width().saturating_sub(46 * (nth - 1) * self.scale))
+             && y < self.y
+     }
+ 
+@@ -218,7 +224,7 @@ impl Window {
+             );
+ 
+             let mut x = self.x + 6 * scale;
+-            let w = max(self.x + 6 * scale, self.x + self.iwidth() - 18 * scale) - x;
++            let w = max(self.x + 6 * scale, self.x + self.iwidth() - 138 * scale) - x;
+             if w > 0 {
+                 let title_image = if focused {
+                     &self.title_image
+@@ -242,7 +248,7 @@ impl Window {
+             }
+ 
+             if self.resizable {
+-                x = max(self.x + 6, self.x + self.iwidth() - 36 * scale);
++                x = max(self.x + 6, self.x + self.iwidth() - 78 * scale);
+                 if x + 36 * scale <= self.x + self.iwidth() {
+                     let image_rect = Rect::new(
+                         x,
+@@ -259,8 +265,26 @@ impl Window {
+                 }
+             }
+ 
++            // Minimise: no image ships for this button, so draw the bar
++            // itself in the title text colour.
++            x = max(self.x + 6, self.x + self.iwidth() - 124 * scale);
++            if x + 18 * scale <= self.x + self.iwidth() {
++                let bar = Rect::new(
++                    x + 5 * scale,
++                    title_rect.top() + 13 * scale,
++                    (8 * scale) as u32,
++                    (2 * scale) as u32,
++                );
++                let bar_intersect = rect.intersection(&bar);
++                if !bar_intersect.is_empty() {
++                    // bar_highlight_color is within 5/255 of the title bar
++                    // itself, so the bar needs its own light grey.
++                    display.rect(&bar_intersect, Color::rgba(235, 235, 235, 255));
++                }
++            }
++
+             if !self.unclosable {
+-                x = max(self.x + 6 * scale, self.x + self.iwidth() - 18 * scale);
++                x = max(self.x + 6 * scale, self.x + self.iwidth() - 32 * scale);
+                 if x + 18 * scale <= self.x + self.iwidth() {
+                     let image_rect = Rect::new(
+                         x,

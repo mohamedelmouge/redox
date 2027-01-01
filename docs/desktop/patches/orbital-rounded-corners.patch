@@ -1,0 +1,126 @@
+--- a/src/scheme.rs
++++ b/src/scheme.rs
+@@ -11,7 +11,7 @@
+ use orbclient::*;
+ use syscall::error::{EBADF, Error, Result};
+ 
+-use crate::compositor::{Compositor, SCALE_BASELINE};
++use crate::compositor::{Compositor, Display, SCALE_BASELINE};
+ use crate::config::Config;
+ use crate::core::Properties;
+ use crate::widget::fps::FpsWidget;
+@@ -658,6 +658,8 @@
+ 
+             for (id, focused) in self.order.iter_back_to_front() {
+                 if let Some(window) = self.windows.get(&id) {
++                    let outer = window.rect();
++                    let corners = CornerSave::new(display, &rect, outer);
+                     window.draw_title(
+                         display,
+                         &rect,
+@@ -674,6 +676,7 @@
+                         },
+                     );
+                     window.draw(display, &rect);
++                    corners.restore(display, outer);
+                 }
+             }
+ 
+@@ -1854,3 +1857,97 @@
+         Ok(id)
+     }
+ }
++
++/// Rounded window corners, done by save-under.
++///
++/// Orbital composites a window by blending its own image onto the display, and
++/// the display has no way to read back what a window covered once it is drawn.
++/// So the four corner boxes are copied out before the window is drawn and put
++/// back afterwards, except where the quarter circle says the window shows
++/// through. A window that covers the whole screen keeps square corners, the way
++/// a maximised window does on Windows.
++struct CornerSave {
++    boxes: Vec<(Rect, Vec<Color>)>,
++}
++
++/// Corner radius before the display scale is applied.
++const CORNER_RADIUS: i32 = 8;
++
++impl CornerSave {
++    fn radius(display: &Display, outer: Rect) -> i32 {
++        let wanted = CORNER_RADIUS * display.scale() as i32;
++        let limit = (outer.width().min(outer.height()) / 2) as i32;
++        wanted.min(limit).max(0)
++    }
++
++    fn new(display: &mut Display, clip: &Rect, outer: Rect) -> Self {
++        let radius = Self::radius(display, outer);
++        let mut boxes = Vec::new();
++        if radius <= 0 || outer.is_empty() {
++            return Self { boxes };
++        }
++        let screen = display.screen_rect();
++        if outer.left() <= screen.left()
++            && outer.top() <= screen.top()
++            && outer.right() >= screen.right()
++            && outer.bottom() >= screen.bottom()
++        {
++            return Self { boxes };
++        }
++        let r = radius as u32;
++        let corners = [
++            (outer.left(), outer.top()),
++            (outer.right() - radius, outer.top()),
++            (outer.left(), outer.bottom() - radius),
++            (outer.right() - radius, outer.bottom() - radius),
++        ];
++        for (x, y) in corners {
++            let b = Rect::new(x, y, r, r)
++                .intersection(clip)
++                .intersection(&outer);
++            if b.is_empty() {
++                continue;
++            }
++            let mut pixels = Vec::with_capacity(b.area());
++            for row in display.roi_mut(&b).rows() {
++                pixels.extend_from_slice(row);
++            }
++            boxes.push((b, pixels));
++        }
++        Self { boxes }
++    }
++
++    fn restore(self, display: &mut Display, outer: Rect) {
++        if self.boxes.is_empty() {
++            return;
++        }
++        let radius = Self::radius(display, outer);
++        if radius <= 0 {
++            return;
++        }
++        let reach = (2 * radius) as i64;
++        for (b, pixels) in self.boxes {
++            let w = b.width().max(1) as usize;
++            let cx = if b.left() - outer.left() < radius {
++                outer.left() + radius
++            } else {
++                outer.right() - radius
++            };
++            let cy = if b.top() - outer.top() < radius {
++                outer.top() + radius
++            } else {
++                outer.bottom() - radius
++            };
++            for (i, color) in pixels.into_iter().enumerate() {
++                let px = b.left() + (i % w) as i32;
++                let py = b.top() + (i / w) as i32;
++                // compare pixel centres, doubled to stay in integers
++                let dx = (2 * px + 1 - 2 * cx) as i64;
++                let dy = (2 * py + 1 - 2 * cy) as i64;
++                if dx * dx + dy * dy > reach * reach {
++                    display.rect(&Rect::new(px, py, 1, 1), color);
++                }
++            }
++        }
++    }
++}

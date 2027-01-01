@@ -17,8 +17,7 @@ dependencies = [
     "zlib",
 ]
 dev-dependencies = [
-    "host:nasm",
-    "libstdcxx",
+    "libstdcxx"
 ]
 compiler = "gcc"
 script = """

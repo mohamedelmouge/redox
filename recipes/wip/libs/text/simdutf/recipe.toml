@@ -5,9 +5,6 @@ rev = "v9.6.0"
 shallow_clone = true
 [build]
 template = "cmake"
-# for C++20 atomic fn support
-compiler = "clang"
 cmakeflags = [
-    "-DSIMDUTF_TESTS=OFF",
-    "-DSIMDUTF_CXX_STANDARD=20"
+    "-DSIMDUTF_TESTS=OFF"
 ]

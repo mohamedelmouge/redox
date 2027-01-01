@@ -1,0 +1,130 @@
+Close-button hover for the 2026 orbital (mirror commit a6132b1c2a).
+Apply after orbital-rounded-corners.patch, from the orbital source root: patch -p1 < orbital-close-hover.patch
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -184,6 +184,8 @@
+         display: &mut Display,
+         rect: &Rect,
+         focused: bool,
++        // Where the pointer is, so the caption buttons can show a hover.
++        cursor: (i32, i32),
+         window_max: &Image,
+         window_close: &Image,
+     ) {
+@@ -266,17 +268,61 @@
+             if !self.unclosable {
+                 x = max(self.x + 6 * scale, self.x + self.iwidth() - 32 * scale);
+                 if x + 18 * scale <= self.x + self.iwidth() {
++                    // Windows 11 fills the whole close slot with its red under
++                    // the pointer and turns the glyph white. The slot is the
++                    // same 46-wide strip that close_contains hit tests.
++                    let hovered = self.close_contains(cursor.0, cursor.1);
++                    if hovered {
++                        let slot = Rect::new(
++                            self.x + self.iwidth() - 46 * scale,
++                            title_rect.top(),
++                            (46 * scale) as u32,
++                            TITLE_HEIGHT * self.scale,
++                        );
++                        let slot_intersect = rect.intersection(&slot);
++                        if !slot_intersect.is_empty() {
++                            display.rect(&slot_intersect, Color::rgba(196, 43, 28, 255));
++                        }
++                    }
+                     let image_rect = Rect::new(
+                         x,
+                         title_rect.top() + 7 * scale as i32,
+                         window_close.width(),
+                         window_close.height(),
+                     );
+-                    let image_intersect = rect.intersection(&image_rect);
+-                    if !image_intersect.is_empty() {
+-                        display.roi_mut(&image_intersect).blend(&window_close.roi(
+-                            &image_intersect.translate(-image_rect.left(), -image_rect.top()),
+-                        ));
++                    if hovered {
++                        // The shipped glyph is dark, so draw the X instead of
++                        // blending it: two one-pixel-per-scale diagonals.
++                        let gx = x + (window_close.width() as i32 - 8 * scale) / 2;
++                        let gy = image_rect.top()
++                            + (window_close.height() as i32 - 8 * scale) / 2;
++                        for i in 0..8 {
++                            for px in [
++                                gx + i * scale,
++                                gx + (7 - i) * scale,
++                            ] {
++                                let dot = Rect::new(
++                                    px,
++                                    gy + i * scale,
++                                    scale as u32,
++                                    scale as u32,
++                                );
++                                let dot_intersect = rect.intersection(&dot);
++                                if !dot_intersect.is_empty() {
++                                    display.rect(
++                                        &dot_intersect,
++                                        Color::rgba(255, 255, 255, 255),
++                                    );
++                                }
++                            }
++                        }
++                    } else {
++                        let image_intersect = rect.intersection(&image_rect);
++                        if !image_intersect.is_empty() {
++                            display.roi_mut(&image_intersect).blend(&window_close.roi(
++                                &image_intersect.translate(-image_rect.left(), -image_rect.top()),
++                            ));
++                        }
+                     }
+                 }
+             }
+--- a/src/scheme.rs
++++ b/src/scheme.rs
+@@ -673,6 +673,24 @@
+             }
+         }
+ 
++        // The caption buttons need the pointer position; read it before the
++        // closure borrows the compositor.
++        let cursor = self.compositor.cursor_pos();
++        // Moving the pointer damages only the cursor's own rect, so a title bar
++        // under the pointer has to be added to the damage set here, on the same
++        // pass that has the fresh position. Otherwise the hover waits for the
++        // next unrelated redraw.
++        for window in self.windows.values() {
++            if window.close_contains(cursor.0, cursor.1)
++                || window.min_contains(cursor.0, cursor.1)
++                || window.max_contains(cursor.0, cursor.1)
++            {
++                let title = window.title_rect();
++                if !title.is_empty() {
++                    self.compositor.schedule(title);
++                }
++            }
++        }
+         self.compositor.redraw(|display, rect| {
+             display.rect(&rect, self.config.background_color.into());
+ 
+@@ -684,6 +702,7 @@
+                         display,
+                         &rect,
+                         focused,
++                        cursor,
+                         if focused {
+                             &self.window_max
+                         } else {
+--- a/src/compositor/mod.rs
++++ b/src/compositor/mod.rs
+@@ -83,6 +83,12 @@
+     }
+ 
+     /// Return the first display screen rectangle
++    /// Where the pointer is, in screen coordinates. The caption buttons need
++    /// this at draw time, and this is the copy the compositor actually moves.
++    pub fn cursor_pos(&self) -> (i32, i32) {
++        (self.cursor_x, self.cursor_y)
++    }
++
+     pub fn screen_rect(&self) -> Rect {
+         self.displays()[0].screen_rect()
+     }
