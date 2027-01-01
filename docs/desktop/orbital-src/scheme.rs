@@ -1539,6 +1539,33 @@ impl OrbitalScheme {
         self.mouse_event(MouseEvent { x, y });
     }
 
+    /// How close to a screen edge a release has to be to mean "snap here".
+    const SNAP_EDGE: i32 = 24;
+
+    /// The tile position a release at the cursor asks for: the left or right
+    /// screen edge gives that half, the top edge maximises. Nothing else snaps.
+    fn edge_snap(&self) -> Option<TilePosition> {
+        let screen = self.compositor.screen_rect();
+        if self.cursor_x <= screen.left() + Self::SNAP_EDGE {
+            Some(TilePosition::LeftHalf)
+        } else if self.cursor_x >= screen.right() - Self::SNAP_EDGE {
+            Some(TilePosition::RightHalf)
+        } else if self.cursor_y <= screen.top() + Self::SNAP_EDGE {
+            Some(TilePosition::Maximized)
+        } else {
+            None
+        }
+    }
+
+    fn snap_to_edge(&mut self, id: WindowId) {
+        let Some(position) = self.edge_snap() else {
+            return;
+        };
+        if let Some(window) = self.windows.get_mut(&id) {
+            Self::tile_window(&mut self.compositor, window, position);
+        }
+    }
+
     fn button_event(&mut self, event: ButtonEvent) {
         // Check for focus switch, dragging, and forward mouse events to applications
         let focus = match self.dragging {
@@ -1554,6 +1581,12 @@ impl OrbitalScheme {
             }
             _ => {
                 if !event.left {
+                    // A window dragged to a screen edge takes that half of the
+                    // screen, the way Windows 11 does it. The drag is orbital's
+                    // and this is where it ends, so the edge test belongs here.
+                    if let DragMode::Title(id, _, _) = self.dragging {
+                        self.snap_to_edge(id);
+                    }
                     self.dragging = DragMode::None;
                 }
                 None
