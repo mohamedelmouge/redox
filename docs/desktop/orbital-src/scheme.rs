@@ -557,12 +557,23 @@ impl OrbitalScheme {
         let window = self.windows.get_mut(&id).ok_or(Error::new(EBADF))?;
         window.handle_window_sync(&damages);
         let rect = window.rect();
+        // A sync means the client's buffer changed, but the client may name no
+        // damage at all (an empty list, or rects that come out empty after the
+        // intersection). cosmic-edit does exactly that on its first frame, and
+        // then nothing was ever scheduled for the window and it stayed blank
+        // until an unrelated redraw happened to cover it. Treat a sync with no
+        // usable damage as a full-window damage instead.
+        let mut scheduled = false;
         if let Some(damages) = damages {
             for damage in damages {
                 let dmgr = rect.intersection(&damage.translate(rect.left(), rect.top()));
-                self.compositor.schedule(dmgr);
+                if !dmgr.is_empty() {
+                    self.compositor.schedule(dmgr);
+                    scheduled = true;
+                }
             }
-        } else {
+        }
+        if !scheduled {
             self.compositor.schedule(rect);
         }
         Ok(())
