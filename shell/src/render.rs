@@ -191,7 +191,10 @@ impl ShellView {
             let ir = desktop::icon_rect(cell);
             // Selected: white on the accent tile. Unselected: the ordinary text
             // colour over the wallpaper, which is what is actually behind it.
-            let ink = if sel { p.on_accent } else { p.text };
+            // White on both, because the wallpaper is blue and the palette's
+            // text colour is meant for the light panels: what differs is what
+            // sits behind the label, the accent tile or the wallpaper.
+            let ink = p.on_accent;
             let paper = if sel { p.accent } else { p.desktop_bg };
             draw_icon_glyph(s, ir, desktop::ICONS[i].icon, ink, paper);
             let lr = desktop::label_rect(cell);
