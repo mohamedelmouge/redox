@@ -789,7 +789,7 @@ mod tests {
         let l = settings::layout(v.w, v.h);
         // The Time category is the fourth row of the sidebar.
         let (r, cat) = l.sidebar[3];
-        assert_eq!(*cat, settings::Category::Time);
+        assert_eq!(cat, settings::Category::Time);
         assert!(v.settings_click(r.x + 2, r.y + 2));
         assert_eq!(v.settings_cat, settings::Category::Time);
         // The second row in Time is the 12-hour clock.
