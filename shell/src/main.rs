@@ -125,7 +125,17 @@ fn window_list() -> Vec<(u64, bool, bool, String)> {
             LAST.with(|last| {
                 let mut last = last.borrow_mut();
                 if *last != text {
-                    eprintln!("orbital list:\n{}", text);
+                    // stderr stops reaching the serial console once the
+                    // session starts, so the diagnostic goes to a file that
+                    // can be read from a terminal.
+                    use std::io::Write;
+                    if let Ok(mut f) = std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open("/tmp/orbital-list.log")
+                    {
+                        let _ = writeln!(f, "---\n{}", text);
+                    }
                     *last = text.clone();
                 }
             });
