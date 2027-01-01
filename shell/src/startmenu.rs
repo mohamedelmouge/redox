@@ -153,12 +153,15 @@ mod tests {
     }
 
     #[test]
-    fn panel_is_centred_over_the_start_button() {
+    fn panel_is_centred_on_the_screen() {
+        // Windows 11 centres the Start panel over the taskbar, not over the
+        // Start button, so the two are deliberately not the same point.
         let t = taskbar::layout(1280, 768, &[]);
         let m = layout(1280, 768, t.start);
-        let start_centre = t.start.x + t.start.w / 2;
+        let screen_centre = 1280 / 2;
         let panel_centre = m.panel.x + m.panel.w / 2;
-        assert!((start_centre - panel_centre).abs() <= 1);
+        assert!((screen_centre - panel_centre).abs() <= 1);
+        assert!(m.panel.right() <= 1280 && m.panel.x >= 0);
     }
 
     #[test]
