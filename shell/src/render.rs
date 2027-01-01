@@ -253,7 +253,7 @@ impl ShellView {
                 // `text_on` takes the top of the em box, but the ink only fills
                 // about three quarters of it, so centre the ink, not the box.
                 let ink = (size * 3) / 4;
-                let ty = b.rect.y + (b.rect.h - ink) / 2;
+                let ty = b.rect.y + (b.rect.h - ink) / 2 - (size - ink);
                 s.text_on(text_x, ty, size, p.text, bg, &label);
             }
             // A short accent bar under a focused window, the way the bar marks
