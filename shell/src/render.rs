@@ -237,7 +237,7 @@ impl ShellView {
             // window. The window server's list carries no icon, so every
             // window gets the same generic tile; the name is what tells them
             // apart, trimmed with an ellipsis to the space that is left.
-            let glyph = (b.rect.h - 12).max(8);
+            let glyph = (b.rect.h - 16).max(10);
             let icon = crate::panel::Rect::new(
                 b.rect.x + 6,
                 b.rect.y + (b.rect.h - glyph) / 2,
@@ -250,7 +250,10 @@ impl ShellView {
             if text_w > 20 {
                 let size = (b.rect.h / 3).max(9);
                 let label = fit_title(&b.title, text_w, |t| s.text_width(size, t));
-                let ty = b.rect.y + (b.rect.h - size) / 2 - 1;
+                // `text_on` takes the top of the em box, but the ink only fills
+                // about three quarters of it, so centre the ink, not the box.
+                let ink = (size * 3) / 4;
+                let ty = b.rect.y + (b.rect.h - ink) / 2;
                 s.text_on(text_x, ty, size, p.text, bg, &label);
             }
             // A short accent bar under a focused window, the way the bar marks
