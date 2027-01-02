@@ -162,6 +162,27 @@ fn focus_window(id: u64) {
     let _ = std::fs::write("/scheme/orbital/focus", format!("{id}\n"));
 }
 
+/// Give the keyboard back to the front application window.
+///
+/// Orbital focuses whatever sits at the front of its focus order after a window
+/// is created, and the shell's bar and its Start/Settings panel are Front
+/// windows. Creating either therefore took the keyboard away from the window
+/// the user was working in: the taskbar held focus, and every keystroke went to
+/// a window that does nothing with keys. Nothing on the bar or the panel needs
+/// typing, so the front app gets it straight back. With no application open
+/// there is nothing to hand it to and the desktop keeps focus as before.
+///
+/// Interim by design. The real fault is that a bar can take keyboard focus at
+/// all: a taskbar is not a keyboard target, and the durable fix is a window
+/// flag that means "front for drawing, not for input" in orbital. Until that
+/// exists this hands focus back, which is correct whatever orbital does later.
+/// If the flag arrives, this function is what it replaces.
+fn hand_focus_back() {
+    if let Some(id) = first_app_id() {
+        focus_window(id);
+    }
+}
+
 /// The UTC offset in whole hours from /etc/tz. A value that is not a plausible
 /// offset is ignored and the clock stays on UTC, so a junk file cannot overflow
 /// the arithmetic below.
@@ -280,6 +301,9 @@ fn main() {
         }
     };
     bar_window.set(to_color(theme::LIGHT.surface));
+    // The bar is a Front window, so creating it just took the keyboard from
+    // whatever the user was in. Hand it back before the loop starts.
+    hand_focus_back();
 
     let face = match face::Face::from_image() {
         Some((f, path)) => {
@@ -598,9 +622,13 @@ fn main() {
                     view.paint_menu_panel(&mut s);
                     w.sync();
                 }
+                // The panel is a Front window too: the app the user came from
+                // gets the keyboard back the moment the panel is made.
+                hand_focus_back();
             } else {
                 // Dropping the window closes it.
                 menu_window = None;
+                hand_focus_back();
             }
             dirty = true;
         }
