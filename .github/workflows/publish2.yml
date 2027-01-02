@@ -1,6 +1,11 @@
 name: build-redox-desktop
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Release tag to publish (for example shell-win-43). Leave empty to publish to ci-latest."
+        required: false
+        default: ""
 permissions:
   contents: write
 jobs:
@@ -94,6 +99,18 @@ jobs:
           make desktop IMG_TAG=ci
       - name: list images
         run: ls -la build/x86_64/desktop/ || ls -la build/
+      - name: name the ISO for the release
+        if: inputs.version != ''
+        run: |
+          set -eu
+          # The image the cook produces is a hybrid: ISO9660 with an El Torito
+          # boot record and a protective MBR, so the same bytes work as a CD, a
+          # USB stick and a raw disk. Publish it under the release's own name so
+          # nobody has to guess which asset is the ISO.
+          iso=build/x86_64/desktop/redox-live.iso
+          [ -f "$iso" ] || { echo "::error::missing $iso - the cook did not produce an ISO"; exit 1; }
+          cp -v "$iso" "build/x86_64/desktop/redox-${{ inputs.version }}.iso"
+          ( cd build/x86_64/desktop && sha256sum "redox-${{ inputs.version }}.iso" )
       - uses: actions/upload-artifact@v4
         with:
           name: redox-desktop
@@ -102,6 +119,7 @@ jobs:
             build/x86_64/desktop/redox-live.iso
           if-no-files-found: warn
       - name: publish release
+        if: inputs.version == ''
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ci-latest
@@ -109,3 +127,13 @@ jobs:
           files: |
             build/x86_64/desktop/harddrive.img
             build/x86_64/desktop/redox-live.iso
+      - name: publish versioned release
+        if: inputs.version != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.version }}
+          name: ${{ inputs.version }}
+          files: |
+            build/x86_64/desktop/harddrive.img
+            build/x86_64/desktop/redox-live.iso
+            build/x86_64/desktop/redox-${{ inputs.version }}.iso
